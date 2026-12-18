@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0a111d">
+    <title>Torn Company Report</title>
+    <link rel="stylesheet" href="/styles.css">
+    <script defer src="/vendor/chart.js/chart.umd.js"></script>
+    <script defer src="/dashboard.js"></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Torn Company Report home">
+          <span class="brand-mark">TC</span>
+          <span>Torn Company Report</span>
+        </a>
+        <div class="topbar-meta"><span class="live-dot"></span> Daily collection <strong>19:00 UTC</strong></div>
+      </header>
+
+      <section class="intro">
+        <p class="eyebrow">COMPANY INTELLIGENCE</p>
+        <h1 id="company-name">Your company, <span>in perspective.</span></h1>
+        <p class="intro-copy">A daily record of company performance and the people behind it.</p>
+        <div class="updated">Latest snapshot <strong id="updated-at">Waiting for first collection</strong></div>
+      </section>
+
+      <div id="notice" class="notice" role="status">Loading your company report…</div>
+
+      <section class="metric-grid" aria-label="Latest company metrics">
+        <article class="metric-card"><span>Advertising budget</span><strong id="metric-ad">—</strong><small>latest reported</small></article>
+        <article class="metric-card"><span>Stock price</span><strong id="metric-price">—</strong><small>latest reported</small></article>
+        <article class="metric-card"><span>Stock on hand</span><strong id="metric-stock">—</strong><small>latest reported</small></article>
+        <article class="metric-card"><span>Stock sold</span><strong id="metric-sold">—</strong><small>latest reported</small></article>
+        <article class="metric-card"><span>Total sales</span><strong id="metric-sales">—</strong><small>latest reported</small></article>
+        <article class="metric-card accent-card"><span>Active employees</span><strong id="metric-employees">—</strong><small>in latest snapshot</small></article>
+      </section>
+
+      <section class="charts-grid">
+        <article class="panel chart-panel wide-panel">
+          <div class="panel-heading"><div><p class="eyebrow">PERFORMANCE</p><h2>Sales &amp; advertising</h2></div><span class="panel-range">DAILY</span></div>
+          <div class="chart-wrap"><canvas id="sales-chart" aria-label="Sales and advertising history"></canvas></div>
+        </article>
+        <article class="panel chart-panel">
+          <div class="panel-heading"><div><p class="eyebrow">INVENTORY</p><h2>Stock over time</h2></div></div>
+          <div class="chart-wrap"><canvas id="stock-chart" aria-label="Stock price and amount history"></canvas></div>
+        </article>
+        <article class="panel chart-panel">
+          <div class="panel-heading"><div><p class="eyebrow">EMPLOYEE SIGNALS</p><h2>Addiction &amp; effectiveness</h2></div></div>
+          <div class="chart-wrap"><canvas id="employee-chart" aria-label="Employee addiction compared with effectiveness"></canvas></div>
+          <p class="chart-caption">Each point is an employee. This is descriptive, not proof of cause or effect.</p>
+        </article>
+      </section>
+
+      <section class="analysis-grid" aria-label="Exploratory models">
+        <article class="panel analysis-panel">
+          <div class="panel-heading"><div><p class="eyebrow">EXPLORATORY SIGNAL</p><h2>Addiction &amp; sales</h2></div></div>
+          <div class="analysis-stat" id="addiction-correlation">Collecting data</div>
+          <p class="analysis-copy" id="addiction-status">Company-wide daily association will appear when there is enough comparable history.</p>
+          <div class="chart-wrap compact-chart"><canvas id="addiction-sales-chart" aria-label="Average employee addiction compared with company sales by day"></canvas></div>
+          <p class="chart-caption">Daily company sales vs. average employee addiction. Descriptive only; not causal or employee-specific.</p>
+        </article>
+        <article class="panel analysis-panel">
+          <div class="panel-heading"><div><p class="eyebrow">EMPLOYEE MODEL</p><h2>Estimate effectiveness</h2></div></div>
+          <div class="analysis-stat" id="effectiveness-observations">Model not ready</div>
+          <p class="analysis-copy" id="effectiveness-status">The model learns from historical M/I/E and effectiveness records.</p>
+          <form id="estimate-form" class="estimate-form">
+            <label>Manual labor<input name="manualLabor" type="number" step="any" required></label>
+            <label>Intelligence<input name="intelligence" type="number" step="any" required></label>
+            <label>Endurance<input name="endurance" type="number" step="any" required></label>
+            <button type="submit" id="estimate-button" disabled>Estimate</button>
+          </form>
+          <p class="estimate-result" id="estimate-result">Estimates are unavailable until the model has sufficient varied data.</p>
+        </article>
+        <article class="panel analysis-panel">
+          <div class="panel-heading"><div><p class="eyebrow">ADVERTISING MODEL</p><h2>Estimated spend optimum</h2></div></div>
+          <div class="analysis-stat" id="advertising-optimum">Model not ready</div>
+          <p class="analysis-copy" id="advertising-status">A quadratic fit requires comparable sales and varied advertising across multiple days.</p>
+          <p class="analysis-footnote">The estimate is limited to the observed spend range and is not a causal recommendation.</p>
+        </article>
+      </section>
+
+      <section class="panel team-panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">PEOPLE &amp; PERFORMANCE</p><h2>Employee roster</h2></div>
+          <span id="team-count" class="count-pill">0 employees</span>
+        </div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>EMPLOYEE</th><th>ROLE</th><th>M / I / E</th><th>ADDICTION</th><th>EFFECTIVENESS</th><th>BOOSTS</th></tr></thead>
+            <tbody id="employee-rows"><tr><td colspan="6" class="empty-cell">No snapshot available yet.</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel changes-panel">
+        <div class="panel-heading"><div><p class="eyebrow">TEAM HISTORY</p><h2>Joins &amp; departures</h2></div></div>
+        <div id="events-list" class="events-list"><p class="muted">No employee changes recorded yet.</p></div>
+      </section>
+
+      <footer>
+        <span>Private, local-first reporting for your Torn company.</span>
+        <a href="/api/raw/latest" target="_blank" rel="noreferrer">View latest raw API response ↗</a>
+      </footer>
+    </main>
+  </body>
+</html>
