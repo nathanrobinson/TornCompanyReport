@@ -1,4 +1,4 @@
-import type { CompanySnapshot, EmployeeSnapshot } from "./types.js";
+import type { CompanySnapshot, EmployeeSnapshot, StockItemSnapshot } from "./types.js";
 
 type JsonObject = Record<string, unknown>;
 
@@ -39,6 +39,7 @@ function parseEmployee(id: string, value: unknown): EmployeeSnapshot {
   const workStats = employee.working_stats ?? employee.work_stats;
   const effectiveness = employee.effectiveness;
   const employeeSources = [stats, workStats, employee];
+  const position = employee.position;
 
   const boosts = firstValue([employee], ["boosts", "boost"]);
   let serializedBoosts: string | null = null;
@@ -49,17 +50,39 @@ function parseEmployee(id: string, value: unknown): EmployeeSnapshot {
   return {
     id: String(employee.id ?? employee.ID ?? id),
     name: firstString([employee], ["name", "full_name"]) ?? id,
-    role: firstString([employee], ["position", "role"]),
+    role:
+      firstString([employee], ["role"]) ??
+      firstString([position], ["name"]) ??
+      firstString([employee], ["position"]),
     manualLabor: firstNumber(employeeSources, ["manual_labor", "manualLabor"]),
     intelligence: firstNumber(employeeSources, ["intelligence"]),
     endurance: firstNumber(employeeSources, ["endurance"]),
-    drugAddiction: firstNumber([employee, stats], ["drug_addiction", "drugAddiction", "drug addiction", "addiction"]),
+    drugAddiction: firstNumber(
+      [employee, effectiveness, stats],
+      ["drug_addiction", "drugAddiction", "drug addiction", "addiction"],
+    ),
     boosts: serializedBoosts,
     effectiveness:
       asNumber(isObject(effectiveness) ? effectiveness.total : effectiveness) ??
       firstNumber([employee], ["total_effectiveness"]),
+    inactivity: firstNumber([effectiveness, employee], ["inactivity"]),
     raw: value,
   };
+}
+
+function entries(value: unknown): [string, unknown][] {
+  if (Array.isArray(value)) {
+    return value.map((employee, index) => {
+      const id = isObject(employee) ? employee.id ?? employee.ID ?? index : index;
+      return [String(id), employee];
+    });
+  }
+  return isObject(value) ? Object.entries(value) : [];
+}
+
+function sumStockField(items: StockItemSnapshot[], key: "inStock" | "soldAmount" | "soldWorth"): number | null {
+  const values = items.map((item) => item[key]).filter((value): value is number => value !== null);
+  return values.length ? values.reduce((sum, value) => sum + value, 0) : null;
 }
 
 export function parseCompanyResponse(payload: unknown, now = new Date()): CompanySnapshot {
@@ -73,18 +96,46 @@ export function parseCompanyResponse(payload: unknown, now = new Date()): Compan
   }
 
   const company = isObject(payload.company) ? payload.company : payload;
-  const employeeData = payload.employees ?? company.employees;
-  if (!isObject(employeeData) && !Array.isArray(employeeData)) {
+  const employeeData = payload.company_employees ?? payload.employees;
+  const profileEmployeeData = company.employees;
+  if (
+    !isObject(employeeData) &&
+    !Array.isArray(employeeData) &&
+    !isObject(profileEmployeeData) &&
+    !Array.isArray(profileEmployeeData)
+  ) {
     throw new Error("Torn API response did not include employee data.");
   }
 
-  const employeeEntries = Array.isArray(employeeData)
-    ? employeeData.map((employee, index) => [String(index), employee] as const)
-    : Object.entries(employeeData);
-  const employees = employeeEntries.map(([id, employee]) => parseEmployee(id, employee));
+  const employeeMap = new Map<string, unknown>();
+  for (const [id, employee] of entries(profileEmployeeData)) employeeMap.set(id, employee);
+  for (const [id, employee] of entries(employeeData)) {
+    const previous = employeeMap.get(id);
+    employeeMap.set(id, isObject(previous) && isObject(employee) ? { ...previous, ...employee } : employee);
+  }
+  const employees = [...employeeMap].map(([id, employee]) => parseEmployee(id, employee));
+
+  const stockData = payload.company_stock ?? payload.stock;
+  const stockItems: StockItemSnapshot[] = entries(stockData).map(([name, value]) => {
+    const item = isObject(value) ? value : {};
+    return {
+      name,
+      cost: firstNumber([item], ["cost"]),
+      inStock: firstNumber([item], ["in_stock"]),
+      onOrder: firstNumber([item], ["on_order"]),
+      price: firstNumber([item], ["price"]),
+      rrp: firstNumber([item], ["rrp"]),
+      soldAmount: firstNumber([item], ["sold_amount"]),
+      soldWorth: firstNumber([item], ["sold_worth"]),
+      raw: value,
+    };
+  });
+  const detailed = payload.company_detailed ?? payload.detailed;
+  const stockPrices = stockItems.map((item) => item.price).filter((value): value is number => value !== null);
 
   const capturedAt = now.toISOString();
   const companySources = [company, payload];
+  const detailedSources = [detailed, company, payload];
   const companyId = firstValue(companySources, ["ID", "id"]);
   return {
     capturedAt,
@@ -92,27 +143,74 @@ export function parseCompanyResponse(payload: unknown, now = new Date()): Compan
     companyId:
       typeof companyId === "string" || typeof companyId === "number" ? String(companyId) : null,
     companyName: firstString(companySources, ["name"]),
-    advertisingBudget: firstNumber(companySources, ["advertising_budget", "ad_budget", "advertising"]),
-    stockPrice: firstNumber(companySources, ["stock_price", "price_per_stock"]),
-    stockAmount: firstNumber(companySources, ["stock_amount", "stock_quantity", "stock"]),
-    stockSold: firstNumber(companySources, ["stock_sold", "stock_sold_today", "daily_stock_sold"]),
-    totalSales: firstNumber(companySources, ["total_sales", "sales_total"]),
+    advertisingBudget: firstNumber(detailedSources, ["advertising_budget", "ad_budget"]),
+    stockPrice: stockPrices.length
+      ? stockPrices.reduce((sum, price) => sum + price, 0) / stockPrices.length
+      : firstNumber(companySources, ["stock_price", "price_per_stock"]),
+    stockAmount: sumStockField(stockItems, "inStock") ?? firstNumber(companySources, ["stock_amount", "stock_quantity"]),
+    stockSold: sumStockField(stockItems, "soldAmount") ?? firstNumber(companySources, ["stock_sold", "stock_sold_today"]),
+    totalSales: sumStockField(stockItems, "soldWorth") ?? firstNumber(companySources, ["total_sales", "sales_total"]),
     employees,
+    stockItems,
     raw: payload,
   };
 }
 
 export async function fetchCompanySnapshot(apiKey: string): Promise<CompanySnapshot> {
-  const url = new URL("https://api.torn.com/company/");
-  url.searchParams.set("selections", "profile,employees");
-  url.searchParams.set("key", apiKey);
+  const headers = { "User-Agent": "TornCompanyReport by TheDawgLives" };
+  const companyUrl = new URL("https://api.torn.com/company/");
+  companyUrl.searchParams.set("selections", "profile,employees,detailed,stock");
+  companyUrl.searchParams.set("key", apiKey);
 
-  const response = await fetch(url, {
-    headers: { "User-Agent": "TornCompanyReport by TheDawgLives" },
+  const companyResponse = await fetch(companyUrl, {
+    headers,
     signal: AbortSignal.timeout(20_000),
   });
-  if (!response.ok) {
-    throw new Error(`Torn API request failed with HTTP ${response.status}.`);
+  if (!companyResponse.ok) {
+    throw new Error(`Torn API company request failed with HTTP ${companyResponse.status}.`);
   }
-  return parseCompanyResponse(await response.json());
+  const companyPayload: unknown = await companyResponse.json();
+  const companySnapshot = parseCompanyResponse(companyPayload);
+  if (!companySnapshot.companyId) {
+    throw new Error("Torn API company response did not include a company ID.");
+  }
+
+  const employeesUrl = new URL("https://api.torn.com/v2/company/employees");
+  const employeesResponse = await fetch(employeesUrl, {
+    headers: {
+      ...headers,
+      Authorization: `ApiKey ${apiKey}`,
+    },
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!employeesResponse.ok) {
+    throw new Error(`Torn API employee request failed with HTTP ${employeesResponse.status}.`);
+  }
+  const employeePayload: unknown = await employeesResponse.json();
+  if (!isObject(employeePayload)) {
+    throw new Error("Torn API employee endpoint returned an unexpected response.");
+  }
+  if (isObject(employeePayload.error)) {
+    const code = employeePayload.error.code;
+    const message =
+      typeof employeePayload.error.error === "string"
+        ? employeePayload.error.error
+        : "Unknown API error";
+    throw new Error(`Torn API employee error ${String(code)}: ${message}`);
+  }
+
+  const employees = employeePayload.employees ?? employeePayload.company_employees;
+  if (!isObject(employees) && !Array.isArray(employees)) {
+    throw new Error("Torn API employee endpoint did not include employee stats.");
+  }
+  const mergedPayload = {
+    ...(companyPayload as JsonObject),
+    company_employees: employees,
+    api_responses: {
+      company: companyPayload,
+      employees: employeePayload,
+      employeeAuth: "authorization_header",
+    },
+  };
+  return parseCompanyResponse(mergedPayload);
 }

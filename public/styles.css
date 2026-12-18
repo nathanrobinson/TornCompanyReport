@@ -66,16 +66,30 @@ h2 { font-size: 16px; font-weight: 600; margin: 0; letter-spacing: -.35px; }
 .count-pill { border: 1px solid #29384b; border-radius: 20px; padding: 6px 10px; letter-spacing: 0; }
 .chart-wrap { height: 235px; position: relative; }
 .wide-panel .chart-wrap { height: 250px; }
+.stock-table-scroll { margin-top: 12px; }
+.stock-table { min-width: 430px; }
+.stock-table th { padding: 8px 7px; }
+.stock-table td { padding: 9px 7px; font-size: 10px; }
 .chart-caption { color: #77869b; font-size: 10px; margin: 8px 0 0; }
 .team-panel, .changes-panel { margin-top: 16px; }
+.team-hint { margin: 6px 0 0; color: #78889d; font-size: 10px; line-height: 1.45; }
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; min-width: 740px; }
 th { text-align: left; padding: 11px 10px; color: #69798f; font: 9px ui-monospace, monospace; letter-spacing: .8px; border-bottom: 1px solid #263448; }
 td { padding: 13px 10px; color: #d7dfeb; font-size: 11px; border-bottom: 1px solid #1e2b3d; }
 tbody tr:last-child td { border-bottom: 0; }
 td:first-child { font-weight: 600; }
+.employee-alert-row { background: linear-gradient(90deg, rgb(111 54 42 / 18%), rgb(111 54 42 / 5%)); }
+.employee-alert-row td:first-child { box-shadow: inset 3px 0 #e7a36f; }
 td.mono { color: #aeb9c9; font: 10px ui-monospace, monospace; }
 .role-chip { padding: 4px 8px; border: 1px solid #293a4f; border-radius: 20px; color: #a7b6c9; font-size: 9px; white-space: nowrap; }
+.employee-link { padding: 0; border: 0; color: #d7dfeb; background: transparent; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.employee-link:hover, .employee-link:focus-visible { color: var(--mint); text-decoration: underline; }
+.employee-flags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.employee-flag { display: inline-block; padding: 3px 6px; border: 1px solid #67402f; border-radius: 10px; color: #ffc098; background: #39251f; font: 8px ui-monospace, monospace; white-space: nowrap; }
+.employee-flag.inactive { border-color: #68572f; color: #f0d18a; background: #302b1d; }
+.panel-close { padding: 6px 10px; border: 1px solid #29384b; border-radius: 7px; color: #a9b5c6; background: #0e1724; font: inherit; font-size: 10px; cursor: pointer; }
+.panel-close:hover, .panel-close:focus-visible { color: var(--mint); border-color: #315d65; }
 .boost-list { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #91a2b8; font-size: 10px; }
 .empty-cell { text-align: center; color: #79899e; padding: 30px; }
 .events-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

@@ -200,6 +200,7 @@ export function analyzeCompany(db: CompanyDatabase): {
       FROM employee_snapshots
       WHERE manual_labor IS NOT NULL AND intelligence IS NOT NULL
         AND endurance IS NOT NULL AND effectiveness IS NOT NULL
+        AND LOWER(TRIM(COALESCE(role, ''))) <> 'director'
     `)
     .all() as EffectivenessRow[];
   const advertisingRows = db
@@ -215,6 +216,7 @@ export function analyzeCompany(db: CompanyDatabase): {
       FROM company_snapshots c
       JOIN employee_snapshots e ON e.day = c.day
       WHERE c.total_sales IS NOT NULL AND e.drug_addiction IS NOT NULL
+        AND LOWER(TRIM(COALESCE(e.role, ''))) <> 'director'
       GROUP BY c.day
     `)
     .all() as { day: string; totalSales: number; meanAddiction: number }[];

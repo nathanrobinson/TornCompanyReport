@@ -14,6 +14,9 @@ const showNotice = (message) => {
 };
 
 let effectivenessModel = null;
+let employeeHistoryChart = null;
+let employeeHistoryRequestId = 0;
+let incomeHistoryChart = null;
 
 const chartBase = {
   responsive: true,
@@ -101,6 +104,34 @@ function renderAnalysis(analysis) {
   );
 }
 
+function renderIncomeHistory(incomeChart) {
+  const points = incomeChart.points;
+  const range = document.getElementById("income-history-range");
+  const status = document.getElementById("income-history-status");
+  if (!points.length) {
+    range.textContent = "NO DATA";
+    status.textContent = "The backfill completed, but Torn returned no income chart points.";
+    return;
+  }
+  range.textContent = `${points.length} POINTS`;
+  const fetchedAt = incomeChart.latestBackfill?.fetchedAt;
+  status.textContent = fetchedAt
+    ? `Imported ${new Date(fetchedAt).toLocaleString()}. Torn reports ${formatNumber(incomeChart.latestBackfill.totalIncome)} total income across the returned history.`
+    : `${points.length} historical points available.`;
+  if (incomeHistoryChart) incomeHistoryChart.destroy();
+  incomeHistoryChart = makeLineChart(
+    "income-history-chart",
+    points.map((point) => point.day),
+    [{
+      label: "Torn income",
+      data: points.map((point) => point.income),
+      borderColor: "#65e2bd",
+      backgroundColor: "#65e2bd22",
+      fill: true,
+    }],
+  );
+}
+
 function renderEmployees(employees) {
   setText("metric-employees", String(employees.length));
   setText("team-count", `${employees.length} employee${employees.length === 1 ? "" : "s"}`);
@@ -111,8 +142,17 @@ function renderEmployees(employees) {
     tbody.innerHTML = employees.map((employee) => {
       const mie = [employee.manualLabor, employee.intelligence, employee.endurance].map(formatNumber).join(" / ");
       const boosts = employee.boosts ? String(employee.boosts) : "—";
-      return `<tr>
-        <td>${escapeHtml(employee.name)}</td>
+      const addictionAlert = employee.addictionAlert === true;
+      const inactivityAlert = employee.inactiveWithin7Days === true;
+      const flags = [
+        addictionAlert ? '<span class="employee-flag">ADDICTION &lt; -10</span>' : "",
+        inactivityAlert ? '<span class="employee-flag inactive">INACTIVE · 7D</span>' : "",
+      ].filter(Boolean).join("");
+      return `<tr class="${flags ? "employee-alert-row" : ""}">
+        <td>
+          <button class="employee-link" type="button" data-employee-id="${escapeHtml(employee.id)}" data-employee-name="${escapeHtml(employee.name)}" aria-label="View daily history for ${escapeHtml(employee.name)}">${escapeHtml(employee.name)}</button>
+          ${flags ? `<div class="employee-flags">${flags}</div>` : ""}
+        </td>
         <td><span class="role-chip">${escapeHtml(employee.role ?? "—")}</span></td>
         <td class="mono">${escapeHtml(mie)}</td>
         <td class="mono">${escapeHtml(formatNumber(employee.drugAddiction))}</td>
@@ -154,6 +194,112 @@ function renderEmployees(employees) {
   });
 }
 
+function clearEmployeeHistoryChart() {
+  if (employeeHistoryChart) {
+    employeeHistoryChart.destroy();
+    employeeHistoryChart = null;
+  }
+}
+
+function renderEmployeeHistory(history) {
+  clearEmployeeHistoryChart();
+  const hasValues = history.some((entry) =>
+    [entry.manualLabor, entry.intelligence, entry.endurance, entry.drugAddiction, entry.effectiveness]
+      .some((value) => value !== null && value !== undefined),
+  );
+  setText(
+    "employee-history-status",
+    hasValues
+      ? "Daily values collected at 19:00 UTC. Missing API values are left blank."
+      : "No daily stats, addiction, or effectiveness values were returned for this employee.",
+  );
+  employeeHistoryChart = new Chart(document.getElementById("employee-history-chart"), {
+    type: "line",
+    data: {
+      labels: history.map((entry) => entry.day),
+      datasets: [
+        { label: "Manual labor", data: history.map((entry) => entry.manualLabor), borderColor: "#65e2bd", yAxisID: "stats" },
+        { label: "Intelligence", data: history.map((entry) => entry.intelligence), borderColor: "#8295ff", yAxisID: "stats" },
+        { label: "Endurance", data: history.map((entry) => entry.endurance), borderColor: "#f0bc72", yAxisID: "stats" },
+        { label: "Addiction", data: history.map((entry) => entry.drugAddiction), borderColor: "#ed8d9a", yAxisID: "employee" },
+        { label: "Effectiveness", data: history.map((entry) => entry.effectiveness), borderColor: "#c29cff", yAxisID: "employee" },
+      ].map((dataset) => ({
+        ...dataset,
+        borderWidth: 2,
+        pointRadius: 2,
+        pointHoverRadius: 4,
+        tension: 0.25,
+        spanGaps: false,
+        fill: false,
+      })),
+    },
+    options: {
+      ...chartBase,
+      scales: {
+        stats: {
+          ...chartBase.scales.y,
+          type: "linear",
+          axis: "y",
+          title: { display: true, text: "M / I / E stats", color: "#8290a5", font: { size: 9 } },
+        },
+        employee: {
+          ...chartBase.scales.y,
+          type: "linear",
+          axis: "y",
+          position: "right",
+          grid: { drawOnChartArea: false, color: "#202d3f" },
+          title: { display: true, text: "Addiction / effectiveness", color: "#8290a5", font: { size: 9 } },
+        },
+        x: { ...chartBase.scales.x },
+      },
+    },
+  });
+}
+
+async function loadEmployeeHistory(employeeId, employeeName) {
+  const requestId = ++employeeHistoryRequestId;
+  const panel = document.getElementById("employee-history-panel");
+  panel.hidden = false;
+  clearEmployeeHistoryChart();
+  setText("employee-history-heading", `${employeeName} · Daily history`);
+  setText("employee-history-status", "Loading daily employee history…");
+
+  try {
+    const response = await fetch(`/api/employees/${encodeURIComponent(employeeId)}/history`);
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error ?? `History request failed (${response.status}).`);
+    if (requestId !== employeeHistoryRequestId) return;
+    renderEmployeeHistory(payload.history);
+  } catch (error) {
+    if (requestId !== employeeHistoryRequestId) return;
+    setText(
+      "employee-history-status",
+      error instanceof Error ? error.message : "Could not load employee history.",
+    );
+  }
+}
+
+function closeEmployeeHistory() {
+  employeeHistoryRequestId++;
+  clearEmployeeHistoryChart();
+  document.getElementById("employee-history-panel").hidden = true;
+}
+
+function renderStockItems(items) {
+  const tbody = document.getElementById("stock-rows");
+  if (!items.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-cell">No product stock returned. Check the stock selection and director access.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = items.map((item) => `<tr>
+    <td>${escapeHtml(item.name)}</td>
+    <td class="mono">${escapeHtml(formatNumber(item.price))}</td>
+    <td class="mono">${escapeHtml(formatNumber(item.inStock))}</td>
+    <td class="mono">${escapeHtml(formatNumber(item.soldAmount))}</td>
+    <td class="mono">${escapeHtml(formatNumber(item.soldWorth))}</td>
+  </tr>`).join("");
+}
+
 function renderEvents(events) {
   const container = document.getElementById("events-list");
   if (!events.length) {
@@ -186,6 +332,7 @@ async function loadReport() {
     const report = await response.json();
     const snapshots = report.snapshots;
     const latest = snapshots.at(-1);
+    renderIncomeHistory(report.incomeChart);
     if (!latest) {
       if (report.latestRun?.status === "failed") {
         showNotice(`Latest collection failed: ${report.latestRun.message}`);
@@ -193,6 +340,7 @@ async function loadReport() {
         showNotice("No company snapshot yet. The first automatic collection runs at 19:00 UTC; run `npm run collect:once` to collect now.");
       }
       renderEmployees([]);
+      renderStockItems([]);
       renderEvents(report.events);
       renderAnalysis(report.analysis);
       return;
@@ -228,6 +376,7 @@ async function loadReport() {
       },
     });
     renderEmployees(report.employees);
+    renderStockItems(report.stockItems);
     renderEvents(report.events);
     renderAnalysis(report.analysis);
 
@@ -244,8 +393,30 @@ async function loadReport() {
       const missingMetrics = Object.entries(metricLabels)
         .filter(([key]) => latest[key] === null)
         .map(([, label]) => label);
+      const employeeFields = [
+        ["manualLabor", "manual labor"],
+        ["intelligence", "intelligence"],
+        ["endurance", "endurance"],
+        ["drugAddiction", "addiction"],
+        ["effectiveness", "effectiveness"],
+        ["inactivity", "inactivity"],
+      ];
+      const missingEmployeeFields = report.employees.length
+        ? employeeFields
+            .filter(([key]) => report.employees.every((employee) => employee[key] === null))
+            .map(([, label]) => label)
+        : [];
+      const messages = [];
       if (missingMetrics.length) {
-        showNotice(`Not returned by the API: ${missingMetrics.join(", ")}. Check the raw response and key access; missing values are not estimated.`);
+        messages.push(`Not returned by the API: ${missingMetrics.join(", ")}.`);
+      }
+      if (missingEmployeeFields.length) {
+        messages.push(
+          `Employee data is missing ${missingEmployeeFields.join(", ")}. For full stats, the director's Limited/Full key or Custom key must have Include sensitive data enabled (key info: sensitive_data=true).`,
+        );
+      }
+      if (messages.length) {
+        showNotice(`${messages.join(" ")} Check the raw response and key access; missing values are not estimated.`);
       }
     }
   } catch (error) {
@@ -267,5 +438,13 @@ document.getElementById("estimate-form").addEventListener("submit", (event) => {
     + coefficients.endurance * endurance;
   setText("estimate-result", `Estimated effectiveness: ${formatNumber(estimate)} (historical fit, not a guarantee)`);
 });
+
+document.getElementById("employee-rows").addEventListener("click", (event) => {
+  const button = event.target instanceof Element
+    ? event.target.closest("button[data-employee-id]")
+    : null;
+  if (button) loadEmployeeHistory(button.dataset.employeeId, button.dataset.employeeName);
+});
+document.getElementById("close-employee-history").addEventListener("click", closeEmployeeHistory);
 
 loadReport();

@@ -21,13 +21,59 @@ export function createApp(db: CompanyDatabase): express.Express {
     const latest = db
       .prepare("SELECT day FROM company_snapshots ORDER BY day DESC LIMIT 1")
       .get() as { day: string } | undefined;
-    const employees = latest
+    const employeeRows = latest
       ? db
           .prepare(`
-            SELECT employee_id AS id, name, role, manual_labor AS manualLabor,
-              intelligence, endurance, drug_addiction AS drugAddiction,
-              boosts, effectiveness
-            FROM employee_snapshots WHERE day = ? ORDER BY name
+            SELECT employee.employee_id AS id, employee.name, employee.role,
+              employee.manual_labor AS manualLabor, employee.intelligence, employee.endurance,
+              employee.drug_addiction AS drugAddiction, employee.boosts,
+              employee.effectiveness, employee.inactivity,
+              EXISTS (
+                SELECT 1 FROM employee_snapshots AS recentAddiction
+                WHERE recentAddiction.employee_id = employee.employee_id
+                  AND recentAddiction.day >= date('now', '-6 days')
+                  AND recentAddiction.day <= date('now')
+                  AND recentAddiction.drug_addiction < -10
+              ) AS addictionAlert,
+              EXISTS (
+                SELECT 1 FROM employee_snapshots AS recent
+                WHERE recent.employee_id = employee.employee_id
+                  AND recent.day >= date('now', '-6 days')
+                  AND recent.day <= date('now')
+                  AND recent.inactivity IS NOT NULL
+                  AND recent.inactivity != 0
+              ) AS inactiveWithin7Days
+            FROM employee_snapshots AS employee
+            WHERE employee.day = ?
+              AND LOWER(TRIM(COALESCE(employee.role, ''))) <> 'director'
+            ORDER BY employee.name
+          `)
+          .all(latest.day) as {
+          id: string;
+          name: string;
+          role: string | null;
+          manualLabor: number | null;
+          intelligence: number | null;
+          endurance: number | null;
+          drugAddiction: number | null;
+          boosts: string | null;
+          effectiveness: number | null;
+          inactivity: number | null;
+          addictionAlert: number;
+          inactiveWithin7Days: number;
+        }[]
+      : [];
+    const employees = employeeRows.map(({ addictionAlert, inactiveWithin7Days, ...employee }) => ({
+      ...employee,
+      addictionAlert: addictionAlert === 1,
+      inactiveWithin7Days: inactiveWithin7Days === 1,
+    }));
+    const stockItems = latest
+      ? db
+          .prepare(`
+            SELECT item_name AS name, cost, in_stock AS inStock, on_order AS onOrder,
+              price, rrp, sold_amount AS soldAmount, sold_worth AS soldWorth
+            FROM company_stock_snapshots WHERE day = ? ORDER BY item_name
           `)
           .all(latest.day)
       : [];
@@ -35,7 +81,12 @@ export function createApp(db: CompanyDatabase): express.Express {
       .prepare(`
         SELECT employee_id AS employeeId, employee_name AS employeeName,
           event_type AS eventType, observed_at AS observedAt
-        FROM employee_events ORDER BY observed_at DESC, id DESC LIMIT 25
+        FROM employee_events
+        WHERE employee_id NOT IN (
+          SELECT DISTINCT employee_id FROM employee_snapshots
+          WHERE LOWER(TRIM(COALESCE(role, ''))) = 'director'
+        )
+        ORDER BY observed_at DESC, id DESC LIMIT 25
       `)
       .all();
     const latestRun = db
@@ -44,14 +95,58 @@ export function createApp(db: CompanyDatabase): express.Express {
         FROM collection_runs ORDER BY id DESC LIMIT 1
       `)
       .get() ?? null;
+    const incomePoints = db
+      .prepare(`
+        SELECT timestamp, day, income, stock_json AS stockJson
+        FROM company_income_points ORDER BY timestamp
+      `)
+      .all() as { timestamp: number; day: string; income: number | null; stockJson: string }[];
+    const incomeBackfill = db
+      .prepare(`
+        SELECT fetched_at AS fetchedAt, total_income AS totalIncome,
+          total_amount AS totalAmount
+        FROM incomechart_backfill_runs ORDER BY id DESC LIMIT 1
+      `)
+      .get() ?? null;
     response.json({
       snapshots,
       latestDay: latest?.day ?? null,
       employees,
+      stockItems,
       events,
       latestRun,
+      incomeChart: {
+        points: incomePoints.map(({ stockJson, ...point }) => ({
+          ...point,
+          stock: JSON.parse(stockJson),
+        })),
+        latestBackfill: incomeBackfill,
+      },
       analysis: analyzeCompany(db),
     });
+  });
+
+  app.get("/api/employees/:employeeId/history", (request, response) => {
+    const employeeId = request.params.employeeId;
+    const history = db
+      .prepare(`
+        SELECT day, name, role, manual_labor AS manualLabor, intelligence,
+          endurance, drug_addiction AS drugAddiction, effectiveness, inactivity
+        FROM employee_snapshots AS employee
+        WHERE employee.employee_id = ?
+          AND NOT EXISTS (
+            SELECT 1 FROM employee_snapshots AS director
+            WHERE director.employee_id = employee.employee_id
+              AND LOWER(TRIM(COALESCE(director.role, ''))) = 'director'
+          )
+        ORDER BY day
+      `)
+      .all(employeeId);
+    if (!history.length) {
+      response.status(404).json({ error: "No daily history found for this employee." });
+      return;
+    }
+    response.json({ employeeId, history });
   });
 
   app.get("/api/raw/latest", (_request, response) => {

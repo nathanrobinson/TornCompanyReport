@@ -8,6 +8,7 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "collect:once": "tsx src/collect-once.ts",
+    "backfill:incomechart": "tsx src/backfill-incomechart.ts",
     "test": "tsx --test src/*.test.ts"
   },
   "dependencies": {

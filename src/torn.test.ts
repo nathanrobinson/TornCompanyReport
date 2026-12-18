@@ -1,19 +1,32 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseCompanyResponse } from "./torn.js";
+import { fetchCompanySnapshot, parseCompanyResponse } from "./torn.js";
 
 test("parses employee values and preserves fields returned by Torn", () => {
   const snapshot = parseCompanyResponse(
     {
       company: { ID: 42, name: "Example Co", advertising_budget: 500 },
-      employees: {
+      company_detailed: { advertising_budget: 500 },
+      company_employees: {
         123: {
           name: "Alice",
           position: "Analyst",
-          stats: { manual_labor: 12, intelligence: 34, endurance: 56 },
-          addiction: 7,
+          manual_labor: 12,
+          intelligence: 34,
+          endurance: 56,
           boosts: ["training"],
-          effectiveness: { total: 89 },
+          effectiveness: { total: 89, addiction: 7, inactivity: -0.5 },
+        },
+      },
+      company_stock: {
+        "Product A": {
+          cost: 10,
+          in_stock: 7,
+          on_order: 3,
+          price: 20,
+          rrp: 25,
+          sold_amount: 5,
+          sold_worth: 100,
         },
       },
     },
@@ -23,6 +36,10 @@ test("parses employee values and preserves fields returned by Torn", () => {
   assert.equal(snapshot.day, "2026-01-02");
   assert.equal(snapshot.companyId, "42");
   assert.equal(snapshot.advertisingBudget, 500);
+  assert.equal(snapshot.stockPrice, 20);
+  assert.equal(snapshot.stockAmount, 7);
+  assert.equal(snapshot.stockSold, 5);
+  assert.equal(snapshot.totalSales, 100);
   assert.deepEqual(snapshot.employees[0], {
     id: "123",
     name: "Alice",
@@ -33,16 +50,19 @@ test("parses employee values and preserves fields returned by Torn", () => {
     drugAddiction: 7,
     boosts: '["training"]',
     effectiveness: 89,
+    inactivity: -0.5,
     raw: {
       name: "Alice",
       position: "Analyst",
-      stats: { manual_labor: 12, intelligence: 34, endurance: 56 },
-      addiction: 7,
+      manual_labor: 12,
+      intelligence: 34,
+      endurance: 56,
       boosts: ["training"],
-      effectiveness: { total: 89 },
+      effectiveness: { total: 89, addiction: 7, inactivity: -0.5 },
     },
   });
-  assert.equal(snapshot.stockPrice, null);
+  assert.equal(snapshot.stockItems[0].name, "Product A");
+  assert.equal(snapshot.stockItems[0].soldWorth, 100);
 });
 
 test("reports Torn API errors and rejects responses without employee data", () => {
@@ -51,4 +71,51 @@ test("reports Torn API errors and rejects responses without employee data", () =
     /Torn API error 16/,
   );
   assert.throws(() => parseCompanyResponse({ company: { name: "Example Co" } }), /did not include employee data/);
+});
+
+test("requests the selections needed for company metrics with the configured user agent", async () => {
+  const originalFetch = globalThis.fetch;
+  const requests: { url: URL; headers: Headers }[] = [];
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    requests.push({ url, headers: new Headers(init?.headers) });
+    const payload = url.pathname === "/v2/company/employees"
+      ? {
+          employees: [{
+            id: 123,
+            name: "Alice",
+            position: { id: 1, name: "Analyst" },
+            stats: { manual_labor: 12, intelligence: 34, endurance: 56 },
+            effectiveness: { total: 89, addiction: 7, inactivity: -0.5 },
+          }],
+        }
+      : {
+          company: { ID: 42, name: "Example Co" },
+          company_employees: { 123: { name: "Alice", position: "Analyst" } },
+          company_detailed: {},
+          company_stock: {},
+        };
+    return new Response(JSON.stringify(payload), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+
+  try {
+    const snapshot = await fetchCompanySnapshot("test-key");
+    assert.equal(requests.length, 2);
+    assert.equal(requests[0].url.searchParams.get("selections"), "profile,employees,detailed,stock");
+    assert.equal(requests[1].url.pathname, "/v2/company/employees");
+    assert.equal(requests[0].headers.get("user-agent"), "TornCompanyReport by TheDawgLives");
+    assert.equal(requests[1].headers.get("user-agent"), "TornCompanyReport by TheDawgLives");
+    assert.equal(requests[1].headers.get("authorization"), "ApiKey test-key");
+    assert.equal(requests[1].url.searchParams.has("key"), false);
+    assert.equal(snapshot.employees[0].manualLabor, 12);
+    assert.equal(snapshot.employees[0].drugAddiction, 7);
+    assert.equal(snapshot.employees[0].inactivity, -0.5);
+    assert.equal(snapshot.employees[0].role, "Analyst");
+    assert.ok("api_responses" in (snapshot.raw as Record<string, unknown>));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

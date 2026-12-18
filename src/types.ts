@@ -8,6 +8,19 @@ export interface EmployeeSnapshot {
   drugAddiction: number | null;
   boosts: string | null;
   effectiveness: number | null;
+  inactivity: number | null;
+  raw: unknown;
+}
+
+export interface StockItemSnapshot {
+  name: string;
+  cost: number | null;
+  inStock: number | null;
+  onOrder: number | null;
+  price: number | null;
+  rrp: number | null;
+  soldAmount: number | null;
+  soldWorth: number | null;
   raw: unknown;
 }
 
@@ -22,5 +35,6 @@ export interface CompanySnapshot {
   stockSold: number | null;
   totalSales: number | null;
   employees: EmployeeSnapshot[];
+  stockItems: StockItemSnapshot[];
   raw: unknown;
 }

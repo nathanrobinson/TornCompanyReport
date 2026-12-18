@@ -30,7 +30,7 @@
 
       <section class="metric-grid" aria-label="Latest company metrics">
         <article class="metric-card"><span>Advertising budget</span><strong id="metric-ad">—</strong><small>latest reported</small></article>
-        <article class="metric-card"><span>Stock price</span><strong id="metric-price">—</strong><small>latest reported</small></article>
+        <article class="metric-card"><span>Average stock price</span><strong id="metric-price">—</strong><small>across listed products</small></article>
         <article class="metric-card"><span>Stock on hand</span><strong id="metric-stock">—</strong><small>latest reported</small></article>
         <article class="metric-card"><span>Stock sold</span><strong id="metric-sold">—</strong><small>latest reported</small></article>
         <article class="metric-card"><span>Total sales</span><strong id="metric-sales">—</strong><small>latest reported</small></article>
@@ -45,12 +45,28 @@
         <article class="panel chart-panel">
           <div class="panel-heading"><div><p class="eyebrow">INVENTORY</p><h2>Stock over time</h2></div></div>
           <div class="chart-wrap"><canvas id="stock-chart" aria-label="Stock price and amount history"></canvas></div>
+          <div class="table-scroll stock-table-scroll">
+            <table class="stock-table">
+              <thead><tr><th>PRODUCT</th><th>PRICE</th><th>IN STOCK</th><th>SOLD</th><th>SALES</th></tr></thead>
+              <tbody id="stock-rows"><tr><td colspan="5" class="empty-cell">No stock data returned.</td></tr></tbody>
+            </table>
+          </div>
         </article>
         <article class="panel chart-panel">
           <div class="panel-heading"><div><p class="eyebrow">EMPLOYEE SIGNALS</p><h2>Addiction &amp; effectiveness</h2></div></div>
           <div class="chart-wrap"><canvas id="employee-chart" aria-label="Employee addiction compared with effectiveness"></canvas></div>
           <p class="chart-caption">Each point is an employee. This is descriptive, not proof of cause or effect.</p>
         </article>
+      </section>
+
+      <section class="panel income-history-panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">TORN INCOME HISTORY</p><h2>Company income chart</h2></div>
+          <span id="income-history-range" class="panel-range">BACKFILL NOT RUN</span>
+        </div>
+        <p id="income-history-status" class="chart-caption">Run <code>npm run backfill:incomechart</code> to import the full history available from Torn.</p>
+        <div class="chart-wrap"><canvas id="income-history-chart" aria-label="Historical company income from Torn's income chart"></canvas></div>
+        <p class="chart-caption">This is Torn's income chart history; it is not historical advertising spend.</p>
       </section>
 
       <section class="analysis-grid" aria-label="Exploratory models">
@@ -83,7 +99,11 @@
 
       <section class="panel team-panel">
         <div class="panel-heading">
-          <div><p class="eyebrow">PEOPLE &amp; PERFORMANCE</p><h2>Employee roster</h2></div>
+          <div>
+            <p class="eyebrow">PEOPLE &amp; PERFORMANCE</p>
+            <h2>Employee roster</h2>
+            <p class="team-hint">Highlights mark addiction below -10 or a Torn inactivity signal on any of the last 7 UTC days.</p>
+          </div>
           <span id="team-count" class="count-pill">0 employees</span>
         </div>
         <div class="table-scroll">
@@ -92,6 +112,15 @@
             <tbody id="employee-rows"><tr><td colspan="6" class="empty-cell">No snapshot available yet.</td></tr></tbody>
           </table>
         </div>
+      </section>
+
+      <section id="employee-history-panel" class="panel employee-history-panel" hidden aria-labelledby="employee-history-heading">
+        <div class="panel-heading">
+          <div><p class="eyebrow">DAILY EMPLOYEE HISTORY</p><h2 id="employee-history-heading">Employee history</h2></div>
+          <button id="close-employee-history" class="panel-close" type="button">Close</button>
+        </div>
+        <p id="employee-history-status" class="chart-caption" aria-live="polite">Daily values collected at 19:00 UTC.</p>
+        <div class="chart-wrap"><canvas id="employee-history-chart" aria-label="Daily employee stats, addiction, and effectiveness"></canvas></div>
       </section>
 
       <section class="panel changes-panel">
