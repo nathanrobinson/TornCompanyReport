@@ -15,7 +15,14 @@ test("parses employee values and preserves fields returned by Torn", () => {
           intelligence: 34,
           endurance: 56,
           boosts: ["training"],
-          effectiveness: { total: 89, addiction: 7, inactivity: -0.5 },
+          effectiveness: {
+            total: 89,
+            addiction: 7,
+            inactivity: -0.5,
+            management: 4,
+            director_education: 2,
+            book: 3,
+          },
         },
       },
       company_stock: {
@@ -30,7 +37,7 @@ test("parses employee values and preserves fields returned by Torn", () => {
         },
       },
     },
-    new Date("2026-01-02T19:00:00.000Z"),
+    new Date("2026-01-02T17:30:00.000Z"),
   );
 
   assert.equal(snapshot.day, "2026-01-02");
@@ -48,7 +55,7 @@ test("parses employee values and preserves fields returned by Torn", () => {
     intelligence: 34,
     endurance: 56,
     drugAddiction: 7,
-    boosts: '["training"]',
+    boosts: { manager: 4, director: 2, book: 3 },
     effectiveness: 89,
     inactivity: -0.5,
     raw: {
@@ -58,11 +65,24 @@ test("parses employee values and preserves fields returned by Torn", () => {
       intelligence: 34,
       endurance: 56,
       boosts: ["training"],
-      effectiveness: { total: 89, addiction: 7, inactivity: -0.5 },
+      effectiveness: {
+        total: 89,
+        addiction: 7,
+        inactivity: -0.5,
+        management: 4,
+        director_education: 2,
+        book: 3,
+      },
     },
   });
   assert.equal(snapshot.stockItems[0].name, "Product A");
   assert.equal(snapshot.stockItems[0].soldWorth, 100);
+
+  const nextCompanyDay = parseCompanyResponse(
+    { company: { ID: 42, name: "Example Co", employees: {} } },
+    new Date("2026-01-02T18:30:00.000Z"),
+  );
+  assert.equal(nextCompanyDay.day, "2026-01-03");
 });
 
 test("reports Torn API errors and rejects responses without employee data", () => {

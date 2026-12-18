@@ -141,7 +141,14 @@ function renderEmployees(employees) {
   } else {
     tbody.innerHTML = employees.map((employee) => {
       const mie = [employee.manualLabor, employee.intelligence, employee.endurance].map(formatNumber).join(" / ");
-      const boosts = employee.boosts ? String(employee.boosts) : "—";
+      const boosts = [
+        ["Manager", employee.boosts?.manager],
+        ["Director", employee.boosts?.director],
+        ["Book", employee.boosts?.book],
+      ]
+        .filter(([, value]) => value !== null && value !== undefined)
+        .map(([label, value]) => `${label} ${Number(value) > 0 ? "+" : ""}${formatNumber(value)}`)
+        .join(" · ") || "—";
       const addictionAlert = employee.addictionAlert === true;
       const inactivityAlert = employee.inactiveWithin7Days === true;
       const flags = [

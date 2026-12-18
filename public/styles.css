@@ -36,8 +36,8 @@ h1 span { color: #8392a8; }
 .updated strong { color: #e0e8f2; font-weight: 400; }
 .notice { display: none; margin: 4px 0 16px; border: 1px solid #553d27; background: #2a2119; color: #e8c89c; border-radius: 9px; padding: 11px 14px; font-size: 12px; }
 .notice.visible { display: block; }
-.metric-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
-.metric-card, .analysis-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+.metric-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.analysis-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
 .metric-card, .panel { border: 1px solid var(--border); background: linear-gradient(145deg, #121d2c, #101927); border-radius: 12px; }
 .analysis-panel { min-width: 0; }
 .analysis-stat { color: var(--mint); font: 600 24px ui-sans-serif, system-ui, sans-serif; letter-spacing: -.8px; }
@@ -50,10 +50,10 @@ h1 span { color: #8392a8; }
 .estimate-form button { grid-column: 1 / -1; padding: 8px; color: #0a1716; border: 0; border-radius: 6px; background: var(--mint); font-weight: 700; cursor: pointer; }
 .estimate-form button:disabled { opacity: .4; cursor: not-allowed; }
 .estimate-result { color: #ced7e3; font-size: 10px; min-height: 15px; }
-.metric-card { min-height: 118px; padding: 17px 17px 14px; }
+.metric-card { display: flex; flex-direction: column; min-width: 0; min-height: 118px; padding: 17px 17px 14px; }
 .metric-card span { display: block; color: #97a5b8; font-size: 11px; }
-.metric-card strong { display: block; margin-top: 13px; font: 600 24px ui-sans-serif, system-ui, sans-serif; letter-spacing: -.8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.metric-card small { display: block; margin-top: 4px; color: #64748a; font: 9px ui-monospace, monospace; }
+.metric-card strong { display: block; margin-top: 13px; font: 600 24px ui-sans-serif, system-ui, sans-serif; letter-spacing: -.8px; overflow-wrap: anywhere; }
+.metric-card small { display: block; margin-top: auto; padding-top: 4px; color: #64748a; font: 9px ui-monospace, monospace; }
 .accent-card { border-color: #244b4b; background: linear-gradient(145deg, #122825, #111e27); }
 .accent-card strong { color: var(--mint); }
 .charts-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
@@ -90,7 +90,7 @@ td.mono { color: #aeb9c9; font: 10px ui-monospace, monospace; }
 .employee-flag.inactive { border-color: #68572f; color: #f0d18a; background: #302b1d; }
 .panel-close { padding: 6px 10px; border: 1px solid #29384b; border-radius: 7px; color: #a9b5c6; background: #0e1724; font: inherit; font-size: 10px; cursor: pointer; }
 .panel-close:hover, .panel-close:focus-visible { color: var(--mint); border-color: #315d65; }
-.boost-list { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #91a2b8; font-size: 10px; }
+.boost-list { max-width: 170px; overflow-wrap: anywhere; color: #91a2b8; font-size: 10px; }
 .empty-cell { text-align: center; color: #79899e; padding: 30px; }
 .events-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .event-item { display: flex; align-items: center; gap: 11px; padding: 11px 12px; background: #0e1724; border: 1px solid #1c2a3c; border-radius: 8px; font-size: 11px; }

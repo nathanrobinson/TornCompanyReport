@@ -1,3 +1,5 @@
+import { companyDay } from "./company-day.js";
+
 type JsonObject = Record<string, unknown>;
 
 const isObject = (value: unknown): value is JsonObject =>
@@ -65,7 +67,7 @@ export function parseCompanyIncomeChart(payload: unknown): CompanyIncomeChart {
       : [];
     return {
       timestamp,
-      day: new Date(timestamp * 1000).toISOString().slice(0, 10),
+      day: companyDay(new Date(timestamp * 1000)),
       income: asNumber(value.income),
       stock,
       raw: value,

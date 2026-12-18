@@ -2,6 +2,8 @@ import express from "express";
 import { resolve } from "node:path";
 import type { CompanyDatabase } from "./database.js";
 import { analyzeCompany } from "./analysis.js";
+import { companyDay } from "./company-day.js";
+import { parseEffectivenessBoosts } from "./torn.js";
 
 export function createApp(db: CompanyDatabase): express.Express {
   const app = express();
@@ -9,6 +11,9 @@ export function createApp(db: CompanyDatabase): express.Express {
   app.use("/vendor/chart.js", express.static(resolve(process.cwd(), "node_modules/chart.js/dist")));
 
   app.get("/api/report", (_request, response) => {
+    const now = new Date();
+    const latestCompanyDay = companyDay(now);
+    const firstRecentCompanyDay = companyDay(new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000));
     const snapshots = db
       .prepare(`
         SELECT day, captured_at AS capturedAt, company_id AS companyId,
@@ -26,20 +31,21 @@ export function createApp(db: CompanyDatabase): express.Express {
           .prepare(`
             SELECT employee.employee_id AS id, employee.name, employee.role,
               employee.manual_labor AS manualLabor, employee.intelligence, employee.endurance,
-              employee.drug_addiction AS drugAddiction, employee.boosts,
+              employee.drug_addiction AS drugAddiction,
               employee.effectiveness, employee.inactivity,
+              employee.raw_json AS rawJson,
               EXISTS (
                 SELECT 1 FROM employee_snapshots AS recentAddiction
                 WHERE recentAddiction.employee_id = employee.employee_id
-                  AND recentAddiction.day >= date('now', '-6 days')
-                  AND recentAddiction.day <= date('now')
+                  AND recentAddiction.day >= ?
+                  AND recentAddiction.day <= ?
                   AND recentAddiction.drug_addiction < -10
               ) AS addictionAlert,
               EXISTS (
                 SELECT 1 FROM employee_snapshots AS recent
                 WHERE recent.employee_id = employee.employee_id
-                  AND recent.day >= date('now', '-6 days')
-                  AND recent.day <= date('now')
+                  AND recent.day >= ?
+                  AND recent.day <= ?
                   AND recent.inactivity IS NOT NULL
                   AND recent.inactivity != 0
               ) AS inactiveWithin7Days
@@ -48,7 +54,7 @@ export function createApp(db: CompanyDatabase): express.Express {
               AND LOWER(TRIM(COALESCE(employee.role, ''))) <> 'director'
             ORDER BY employee.name
           `)
-          .all(latest.day) as {
+          .all(firstRecentCompanyDay, latestCompanyDay, firstRecentCompanyDay, latestCompanyDay, latest.day) as {
           id: string;
           name: string;
           role: string | null;
@@ -56,15 +62,16 @@ export function createApp(db: CompanyDatabase): express.Express {
           intelligence: number | null;
           endurance: number | null;
           drugAddiction: number | null;
-          boosts: string | null;
           effectiveness: number | null;
           inactivity: number | null;
+          rawJson: string;
           addictionAlert: number;
           inactiveWithin7Days: number;
         }[]
       : [];
-    const employees = employeeRows.map(({ addictionAlert, inactiveWithin7Days, ...employee }) => ({
+    const employees = employeeRows.map(({ addictionAlert, inactiveWithin7Days, rawJson, ...employee }) => ({
       ...employee,
+      boosts: parseEffectivenessBoosts(JSON.parse(rawJson)),
       addictionAlert: addictionAlert === 1,
       inactiveWithin7Days: inactiveWithin7Days === 1,
     }));

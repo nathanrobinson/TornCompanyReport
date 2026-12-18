@@ -6,10 +6,16 @@ export interface EmployeeSnapshot {
   intelligence: number | null;
   endurance: number | null;
   drugAddiction: number | null;
-  boosts: string | null;
+  boosts: EmployeeEffectivenessBoosts | null;
   effectiveness: number | null;
   inactivity: number | null;
   raw: unknown;
+}
+
+export interface EmployeeEffectivenessBoosts {
+  manager: number | null;
+  director: number | null;
+  book: number | null;
 }
 
 export interface StockItemSnapshot {

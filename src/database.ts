@@ -229,6 +229,7 @@ export function saveSnapshot(
     for (const employee of snapshot.employees) {
       insertEmployee.run({
         ...employee,
+        boosts: employee.boosts ? JSON.stringify(employee.boosts) : null,
         day: snapshot.day,
         rawJson: JSON.stringify(employee.raw),
       });

@@ -1,5 +1,6 @@
 import type { CompanyDatabase } from "./database.js";
 import { finishRun, recordRunStart, saveSnapshot } from "./database.js";
+import { companyDay } from "./company-day.js";
 import { fetchCompanySnapshot } from "./torn.js";
 
 function hasCompleteEmployeeStats(apiResponses: unknown): boolean {
@@ -46,7 +47,7 @@ export async function collectOnce(db: CompanyDatabase, apiKey: string): Promise<
   const startedAt = new Date().toISOString();
   const runId = recordRunStart(db, startedAt);
   try {
-    const currentDay = new Date().toISOString().slice(0, 10);
+    const currentDay = companyDay();
     const existing = db
       .prepare("SELECT raw_json AS rawJson FROM company_snapshots WHERE day = ?")
       .get(currentDay) as { rawJson: string } | undefined;

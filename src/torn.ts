@@ -1,4 +1,10 @@
-import type { CompanySnapshot, EmployeeSnapshot, StockItemSnapshot } from "./types.js";
+import type {
+  CompanySnapshot,
+  EmployeeEffectivenessBoosts,
+  EmployeeSnapshot,
+  StockItemSnapshot,
+} from "./types.js";
+import { companyDay } from "./company-day.js";
 
 type JsonObject = Record<string, unknown>;
 
@@ -33,6 +39,17 @@ function firstString(objects: unknown[], keys: string[]): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
+export function parseEffectivenessBoosts(value: unknown): EmployeeEffectivenessBoosts | null {
+  if (!isObject(value)) return null;
+  const effectiveness = isObject(value.effectiveness) ? value.effectiveness : value;
+  const boosts = {
+    manager: asNumber(effectiveness.management),
+    director: asNumber(effectiveness.director_education),
+    book: asNumber(effectiveness.book),
+  };
+  return Object.values(boosts).some((boost) => boost !== null) ? boosts : null;
+}
+
 function parseEmployee(id: string, value: unknown): EmployeeSnapshot {
   const employee = isObject(value) ? value : {};
   const stats = employee.stats;
@@ -40,12 +57,6 @@ function parseEmployee(id: string, value: unknown): EmployeeSnapshot {
   const effectiveness = employee.effectiveness;
   const employeeSources = [stats, workStats, employee];
   const position = employee.position;
-
-  const boosts = firstValue([employee], ["boosts", "boost"]);
-  let serializedBoosts: string | null = null;
-  if (boosts !== undefined) {
-    serializedBoosts = typeof boosts === "string" ? boosts : JSON.stringify(boosts);
-  }
 
   return {
     id: String(employee.id ?? employee.ID ?? id),
@@ -61,7 +72,7 @@ function parseEmployee(id: string, value: unknown): EmployeeSnapshot {
       [employee, effectiveness, stats],
       ["drug_addiction", "drugAddiction", "drug addiction", "addiction"],
     ),
-    boosts: serializedBoosts,
+    boosts: parseEffectivenessBoosts(effectiveness),
     effectiveness:
       asNumber(isObject(effectiveness) ? effectiveness.total : effectiveness) ??
       firstNumber([employee], ["total_effectiveness"]),
@@ -139,7 +150,7 @@ export function parseCompanyResponse(payload: unknown, now = new Date()): Compan
   const companyId = firstValue(companySources, ["ID", "id"]);
   return {
     capturedAt,
-    day: capturedAt.slice(0, 10),
+    day: companyDay(now),
     companyId:
       typeof companyId === "string" || typeof companyId === "number" ? String(companyId) : null,
     companyName: firstString(companySources, ["name"]),

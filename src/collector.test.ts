@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { companyDay } from "./company-day.js";
 import { collectOnce } from "./collector.js";
 import { openDatabase, saveSnapshot } from "./database.js";
 
-test("skips a second collection on the same UTC day without calling Torn", async () => {
+test("skips a second collection on the same company day without calling Torn", async () => {
   const db = openDatabase(":memory:");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = companyDay();
   saveSnapshot(db, {
     capturedAt: `${today}T19:00:00.000Z`,
     day: today,
@@ -49,7 +50,7 @@ test("skips a second collection on the same UTC day without calling Torn", async
 
 test("refreshes today's old snapshot with newly requested company selections", async () => {
   const db = openDatabase(":memory:");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = companyDay();
   saveSnapshot(db, {
     capturedAt: `${today}T18:00:00.000Z`,
     day: today,

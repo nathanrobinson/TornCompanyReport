@@ -32,7 +32,7 @@ function snapshot(
       boosts: null,
       effectiveness: 85,
       inactivity,
-      raw: {},
+      raw: { effectiveness: { management: 4, director_education: 2, book: 3 } },
     }],
     stockItems: [],
     raw: {},
@@ -134,6 +134,7 @@ test("serves an employee's daily history and reports unknown employees", async (
     assert.equal(report.employees[1].inactiveWithin7Days, false);
     assert.equal(report.events.some((event) => event.employeeName === "Company Director"), false);
     assert.equal(report.analysis.effectiveness.observations, 7);
+    assert.deepEqual(report.employees[0].boosts, { manager: 4, director: 2, book: 3 });
     saveCompanyIncomeChart(db, parseCompanyIncomeChart({
       incomechart: {
         chart: [{
