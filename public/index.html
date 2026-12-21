@@ -80,13 +80,16 @@
         <article class="panel analysis-panel">
           <div class="panel-heading"><div><p class="eyebrow">EMPLOYEE MODEL</p><h2>Estimate effectiveness</h2></div></div>
           <div class="analysis-stat" id="effectiveness-observations">Model not ready</div>
-          <p class="analysis-copy" id="effectiveness-status">The model learns from historical M/I/E and effectiveness records.</p>
+          <p class="analysis-copy" id="effectiveness-status">Select a role to see its historical ideal (working-stats) effectiveness model and published minimum stats.</p>
           <form id="estimate-form" class="estimate-form">
+            <label class="estimate-role-field">Role<select id="estimate-role" name="positionId" required disabled><option value="">Role requirements unavailable</option></select></label>
             <label>Manual labor<input name="manualLabor" type="number" step="any" required></label>
             <label>Intelligence<input name="intelligence" type="number" step="any" required></label>
             <label>Endurance<input name="endurance" type="number" step="any" required></label>
             <button type="submit" id="estimate-button" disabled>Estimate</button>
           </form>
+          <p id="estimate-requirements" class="estimate-requirements">Published minimum working stats will appear when company role data is available.</p>
+          <p id="estimate-requirement-warning" class="estimate-requirement-warning" role="status" hidden>Some stats are below the role minimum. The estimate is still shown.</p>
           <p class="estimate-result" id="estimate-result">Estimates are unavailable until the model has sufficient varied data.</p>
         </article>
         <article class="panel analysis-panel">
@@ -120,7 +123,7 @@
           <button id="close-employee-history" class="panel-close" type="button">Close</button>
         </div>
         <p id="employee-history-status" class="chart-caption" aria-live="polite">Daily values collected at 19:00 UTC.</p>
-        <div class="chart-wrap"><canvas id="employee-history-chart" aria-label="Daily employee stats, addiction, and effectiveness"></canvas></div>
+        <div id="employee-history-charts" class="employee-history-charts" aria-label="Separate daily employee value charts"></div>
       </section>
 
       <section class="panel changes-panel">

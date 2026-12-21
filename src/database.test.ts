@@ -14,6 +14,9 @@ function snapshot(day: string, ids: string[]): CompanySnapshot {
     day,
     companyId: "42",
     companyName: "Example Co",
+    companyTypeId: null,
+    companyTypeName: null,
+    roleRequirements: [],
     advertisingBudget: null,
     stockPrice: null,
     stockAmount: null,
@@ -21,6 +24,7 @@ function snapshot(day: string, ids: string[]): CompanySnapshot {
     totalSales: null,
     employees: ids.map((id) => ({
       id,
+      positionId: null,
       name: `Employee ${id}`,
       role: "Worker",
       manualLabor: null,
@@ -29,6 +33,7 @@ function snapshot(day: string, ids: string[]): CompanySnapshot {
       drugAddiction: null,
       boosts: null,
       effectiveness: null,
+      workingStatsEffectiveness: null,
       inactivity: null,
       raw: {},
     })),
@@ -144,6 +149,65 @@ test("migrates the inactivity component from existing raw employee snapshots", (
       .prepare("SELECT inactivity FROM employee_snapshots WHERE employee_id = ?")
       .get("123") as { inactivity: number };
     assert.equal(row.inactivity, -0.5);
+  } finally {
+    db.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("backfills company type, position ID, and working-stats effectiveness from existing raw snapshots", () => {
+  const directory = mkdtempSync(join(tmpdir(), "torn-company-report-"));
+  const path = join(directory, "legacy-meta.sqlite");
+  const legacyDb = new Database(path);
+  legacyDb.exec(`
+    CREATE TABLE company_snapshots (
+      day TEXT PRIMARY KEY,
+      captured_at TEXT NOT NULL,
+      company_id TEXT,
+      company_name TEXT,
+      company_type_id INTEGER,
+      company_type_name TEXT,
+      advertising_budget REAL,
+      stock_price REAL,
+      stock_amount REAL,
+      stock_sold REAL,
+      total_sales REAL,
+      raw_json TEXT NOT NULL
+    );
+    CREATE TABLE employee_snapshots (
+      day TEXT NOT NULL REFERENCES company_snapshots(day),
+      employee_id TEXT NOT NULL,
+      position_id INTEGER,
+      name TEXT NOT NULL,
+      role TEXT,
+      manual_labor REAL,
+      intelligence REAL,
+      endurance REAL,
+      drug_addiction REAL,
+      boosts TEXT,
+      effectiveness REAL,
+      inactivity REAL,
+      raw_json TEXT NOT NULL,
+      PRIMARY KEY (day, employee_id)
+    );
+    INSERT INTO company_snapshots (day, captured_at, company_type_id, company_type_name, raw_json)
+    VALUES ('2026-01-01', '2026-01-01T19:00:00.000Z', NULL, NULL, '{"company":{"company_type":32}}');
+    INSERT INTO employee_snapshots (day, employee_id, position_id, name, raw_json)
+    VALUES ('2026-01-01', '123', NULL, 'Employee', '{"position":{"id":271,"name":"Salesperson"},"effectiveness":{"working_stats":122,"total":127,"addiction":-2}}');
+  `);
+  legacyDb.close();
+
+  const db = openDatabase(path);
+  try {
+    const company = db
+      .prepare("SELECT company_type_id AS companyTypeId FROM company_snapshots WHERE day = ?")
+      .get("2026-01-01") as { companyTypeId: number | null };
+    const employee = db
+      .prepare("SELECT position_id AS positionId, working_stats_effectiveness AS workingStatsEffectiveness FROM employee_snapshots WHERE employee_id = ?")
+      .get("123") as { positionId: number | null; workingStatsEffectiveness: number | null };
+    assert.equal(company.companyTypeId, 32);
+    assert.equal(employee.positionId, 271);
+    assert.equal(employee.workingStatsEffectiveness, 122);
   } finally {
     db.close();
     rmSync(directory, { recursive: true, force: true });

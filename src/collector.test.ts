@@ -12,6 +12,9 @@ test("skips a second collection on the same company day without calling Torn", a
     day: today,
     companyId: "42",
     companyName: "Example Co",
+    companyTypeId: null,
+    companyTypeName: null,
+    roleRequirements: [],
     advertisingBudget: null,
     stockPrice: null,
     stockAmount: null,
@@ -24,10 +27,12 @@ test("skips a second collection on the same company day without calling Torn", a
       company_stock: {},
       api_responses: {
         company: {},
+        companyProfile: {},
+        tornCompanies: {},
         employees: {
           employees: [{
             stats: { manual_labor: 1, intelligence: 1, endurance: 1 },
-            effectiveness: { addiction: 0, inactivity: 0, total: 1 },
+            effectiveness: { working_stats: 1, addiction: 0, inactivity: 0, total: 1 },
           }],
         },
         employeeAuth: "authorization_header",
@@ -56,6 +61,9 @@ test("refreshes today's old snapshot with newly requested company selections", a
     day: today,
     companyId: "42",
     companyName: "Example Co",
+    companyTypeId: null,
+    companyTypeName: null,
+    roleRequirements: [],
     advertisingBudget: null,
     stockPrice: null,
     stockAmount: null,
@@ -77,18 +85,38 @@ test("refreshes today's old snapshot with newly requested company selections", a
   });
 
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () =>
-    new Response(
-      JSON.stringify({
+  globalThis.fetch = async (input) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    const payload = url.pathname === "/v2/company/employees"
+      ? { employees: [] }
+      : url.pathname === "/v2/company/profile"
+        ? { profile: { id: 42, name: "Example Co", type: { id: 1, name: "Retail Store" } } }
+        : url.pathname === "/v2/torn/companies"
+          ? { companies: [{
+              id: 1,
+              name: "Retail Store",
+              positions: [{
+                id: 1,
+                name: "Worker",
+                working_stats: {
+                  required: { manual_labor: 1, intelligence: 1, endurance: 1 },
+                  daily_gains: { manual_labor: 0, intelligence: 0, endurance: 0 },
+                },
+              }],
+            }] }
+      : {
         company: { ID: 42, name: "Example Co" },
         company_employees: {},
         company_detailed: { advertising_budget: 750 },
         company_stock: {
           Product: { cost: 5, in_stock: 4, on_order: 0, price: 10, rrp: 12, sold_amount: 2, sold_worth: 20 },
         },
-      }),
-      { status: 200, headers: { "content-type": "application/json" } },
-    );
+      };
+    return new Response(JSON.stringify(payload), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
 
   try {
     await collectOnce(db, "test-key");

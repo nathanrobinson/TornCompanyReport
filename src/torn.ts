@@ -1,5 +1,6 @@
 import type {
   CompanySnapshot,
+  CompanyRoleRequirement,
   EmployeeEffectivenessBoosts,
   EmployeeSnapshot,
   StockItemSnapshot,
@@ -50,6 +51,56 @@ export function parseEffectivenessBoosts(value: unknown): EmployeeEffectivenessB
   return Object.values(boosts).some((boost) => boost !== null) ? boosts : null;
 }
 
+export function parseWorkingStatsEffectiveness(value: unknown): number | null {
+  if (!isObject(value)) return null;
+  const effectiveness = isObject(value.effectiveness) ? value.effectiveness : value;
+  return asNumber(effectiveness.working_stats);
+}
+
+export function parseTornCompanyRequirements(payload: unknown): CompanyRoleRequirement[] {
+  if (!isObject(payload) || !Array.isArray(payload.companies)) {
+    throw new Error("Torn company reference data did not include company types.");
+  }
+  const requirements: CompanyRoleRequirement[] = [];
+  for (const companyValue of payload.companies) {
+    if (!isObject(companyValue)) throw new Error("Torn company reference data contains an invalid company type.");
+    const companyTypeId = asNumber(companyValue.id);
+    if (companyTypeId === null || typeof companyValue.name !== "string" || !Array.isArray(companyValue.positions)) {
+      throw new Error("Torn company reference data contains an invalid company type.");
+    }
+    for (const positionValue of companyValue.positions) {
+      if (!isObject(positionValue) || typeof positionValue.name !== "string") {
+        throw new Error(`Torn company type ${companyValue.name} contains an invalid position.`);
+      }
+      const positionId = asNumber(positionValue.id);
+      const workingStats = positionValue.working_stats;
+      const required = isObject(workingStats) ? workingStats.required : null;
+      const manualLabor = isObject(required) ? asNumber(required.manual_labor) : null;
+      const intelligence = isObject(required) ? asNumber(required.intelligence) : null;
+      const endurance = isObject(required) ? asNumber(required.endurance) : null;
+      if (
+        positionId === null ||
+        manualLabor === null ||
+        intelligence === null ||
+        endurance === null
+      ) {
+        throw new Error(`Torn position ${positionValue.name} is missing its public minimum requirements.`);
+      }
+      requirements.push({
+        companyTypeId,
+        companyTypeName: companyValue.name,
+        positionId,
+        positionName: positionValue.name,
+        requiredManualLabor: manualLabor,
+        requiredIntelligence: intelligence,
+        requiredEndurance: endurance,
+      });
+    }
+  }
+  if (!requirements.length) throw new Error("Torn company reference data contains no position requirements.");
+  return requirements;
+}
+
 function parseEmployee(id: string, value: unknown): EmployeeSnapshot {
   const employee = isObject(value) ? value : {};
   const stats = employee.stats;
@@ -60,6 +111,7 @@ function parseEmployee(id: string, value: unknown): EmployeeSnapshot {
 
   return {
     id: String(employee.id ?? employee.ID ?? id),
+    positionId: isObject(position) ? asNumber(position.id) : null,
     name: firstString([employee], ["name", "full_name"]) ?? id,
     role:
       firstString([employee], ["role"]) ??
@@ -76,6 +128,7 @@ function parseEmployee(id: string, value: unknown): EmployeeSnapshot {
     effectiveness:
       asNumber(isObject(effectiveness) ? effectiveness.total : effectiveness) ??
       firstNumber([employee], ["total_effectiveness"]),
+    workingStatsEffectiveness: parseWorkingStatsEffectiveness(effectiveness),
     inactivity: firstNumber([effectiveness, employee], ["inactivity"]),
     raw: value,
   };
@@ -107,6 +160,9 @@ export function parseCompanyResponse(payload: unknown, now = new Date()): Compan
   }
 
   const company = isObject(payload.company) ? payload.company : payload;
+  const companyProfile = isObject(payload.company_profile) ? payload.company_profile : {};
+  const profile = isObject(companyProfile.profile) ? companyProfile.profile : companyProfile;
+  const companyType = isObject(profile.type) ? profile.type : {};
   const employeeData = payload.company_employees ?? payload.employees;
   const profileEmployeeData = company.employees;
   if (
@@ -154,6 +210,9 @@ export function parseCompanyResponse(payload: unknown, now = new Date()): Compan
     companyId:
       typeof companyId === "string" || typeof companyId === "number" ? String(companyId) : null,
     companyName: firstString(companySources, ["name"]),
+    companyTypeId: asNumber(companyType.id) ?? firstNumber([profile, company], ["company_type"]),
+    companyTypeName: firstString([companyType], ["name"]),
+    roleRequirements: payload.torn_companies === undefined ? [] : parseTornCompanyRequirements(payload.torn_companies),
     advertisingBudget: firstNumber(detailedSources, ["advertising_budget", "ad_budget"]),
     stockPrice: stockPrices.length
       ? stockPrices.reduce((sum, price) => sum + price, 0) / stockPrices.length
@@ -186,28 +245,22 @@ export async function fetchCompanySnapshot(apiKey: string): Promise<CompanySnaps
     throw new Error("Torn API company response did not include a company ID.");
   }
 
-  const employeesUrl = new URL("https://api.torn.com/v2/company/employees");
-  const employeesResponse = await fetch(employeesUrl, {
-    headers: {
-      ...headers,
-      Authorization: `ApiKey ${apiKey}`,
-    },
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (!employeesResponse.ok) {
-    throw new Error(`Torn API employee request failed with HTTP ${employeesResponse.status}.`);
-  }
-  const employeePayload: unknown = await employeesResponse.json();
-  if (!isObject(employeePayload)) {
-    throw new Error("Torn API employee endpoint returned an unexpected response.");
-  }
-  if (isObject(employeePayload.error)) {
-    const code = employeePayload.error.code;
-    const message =
-      typeof employeePayload.error.error === "string"
-        ? employeePayload.error.error
-        : "Unknown API error";
-    throw new Error(`Torn API employee error ${String(code)}: ${message}`);
+  const authorizedHeaders = { ...headers, Authorization: `ApiKey ${apiKey}` };
+  const employeeUrl = new URL("https://api.torn.com/v2/company/employees");
+  const profileUrl = new URL("https://api.torn.com/v2/company/profile");
+  const companiesUrl = new URL("https://api.torn.com/v2/torn/companies");
+  const [employeePayload, profilePayload, companiesPayload] = await Promise.all([
+    fetchV2Payload(employeeUrl, authorizedHeaders, "employee"),
+    fetchV2Payload(profileUrl, authorizedHeaders, "company profile"),
+    fetchV2Payload(companiesUrl, authorizedHeaders, "company reference"),
+  ]);
+  const roleRequirements = parseTornCompanyRequirements(companiesPayload);
+  const profile = isObject(profilePayload.profile) ? profilePayload.profile : null;
+  const companyType = profile && isObject(profile.type) ? profile.type : null;
+  const companyTypeId = companyType ? asNumber(companyType.id) : null;
+  if (companyTypeId === null) throw new Error("Torn company profile did not include a company type ID.");
+  if (!roleRequirements.some((requirement) => requirement.companyTypeId === companyTypeId)) {
+    throw new Error(`Torn company reference data did not include company type ${companyTypeId}.`);
   }
 
   const employees = employeePayload.employees ?? employeePayload.company_employees;
@@ -217,11 +270,39 @@ export async function fetchCompanySnapshot(apiKey: string): Promise<CompanySnaps
   const mergedPayload = {
     ...(companyPayload as JsonObject),
     company_employees: employees,
+    company_profile: profilePayload,
+    torn_companies: companiesPayload,
     api_responses: {
       company: companyPayload,
       employees: employeePayload,
+      companyProfile: profilePayload,
+      tornCompanies: companiesPayload,
       employeeAuth: "authorization_header",
     },
   };
   return parseCompanyResponse(mergedPayload);
+}
+
+async function fetchV2Payload(
+  url: URL,
+  headers: Record<string, string>,
+  requestName: string,
+): Promise<JsonObject> {
+  const response = await fetch(url, {
+    headers,
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) {
+    throw new Error(`Torn ${requestName} request failed with HTTP ${response.status}.`);
+  }
+  const payload: unknown = await response.json();
+  if (!isObject(payload)) {
+    throw new Error(`Torn ${requestName} endpoint returned an unexpected response.`);
+  }
+  if (isObject(payload.error)) {
+    const code = payload.error.code;
+    const message = typeof payload.error.error === "string" ? payload.error.error : "Unknown API error";
+    throw new Error(`Torn ${requestName} error ${String(code)}: ${message}`);
+  }
+  return payload;
 }

@@ -24,15 +24,49 @@ export function createApp(db: CompanyDatabase): express.Express {
       `)
       .all();
     const latest = db
-      .prepare("SELECT day FROM company_snapshots ORDER BY day DESC LIMIT 1")
-      .get() as { day: string } | undefined;
+      .prepare(`
+        SELECT day, company_type_id AS companyTypeId, company_type_name AS companyTypeName
+        FROM company_snapshots ORDER BY day DESC LIMIT 1
+      `)
+      .get() as { day: string; companyTypeId: number | null; companyTypeName: string | null } | undefined;
+    const roleRequirements = latest?.companyTypeId !== null && latest?.companyTypeId !== undefined
+      ? db
+          .prepare(`
+            SELECT company_type_id AS companyTypeId, company_type_name AS companyTypeName,
+              position_id AS positionId, position_name AS positionName,
+              required_manual_labor AS requiredManualLabor,
+              required_intelligence AS requiredIntelligence,
+              required_endurance AS requiredEndurance
+            FROM company_role_requirements
+            WHERE company_type_id = ?
+            ORDER BY position_name
+          `)
+          .all(latest.companyTypeId)
+      : [];
+    const observedRoles = latest?.companyTypeId !== null && latest?.companyTypeId !== undefined
+      ? db
+          .prepare(`
+            SELECT DISTINCT company.company_type_id AS companyTypeId,
+              employee.position_id AS positionId,
+              COALESCE(NULLIF(TRIM(employee.role), ''), 'Position ' || employee.position_id) AS positionName
+            FROM employee_snapshots AS employee
+            JOIN company_snapshots AS company ON company.day = employee.day
+            WHERE company.company_type_id = ?
+              AND employee.position_id IS NOT NULL
+              AND LOWER(TRIM(COALESCE(employee.role, ''))) <> 'director'
+            ORDER BY positionName
+          `)
+          .all(latest.companyTypeId)
+      : [];
     const employeeRows = latest
       ? db
           .prepare(`
             SELECT employee.employee_id AS id, employee.name, employee.role,
               employee.manual_labor AS manualLabor, employee.intelligence, employee.endurance,
               employee.drug_addiction AS drugAddiction,
-              employee.effectiveness, employee.inactivity,
+              employee.effectiveness,
+              employee.working_stats_effectiveness AS workingStatsEffectiveness,
+              employee.inactivity,
               employee.raw_json AS rawJson,
               EXISTS (
                 SELECT 1 FROM employee_snapshots AS recentAddiction
@@ -63,6 +97,7 @@ export function createApp(db: CompanyDatabase): express.Express {
           endurance: number | null;
           drugAddiction: number | null;
           effectiveness: number | null;
+          workingStatsEffectiveness: number | null;
           inactivity: number | null;
           rawJson: string;
           addictionAlert: number;
@@ -118,6 +153,11 @@ export function createApp(db: CompanyDatabase): express.Express {
     response.json({
       snapshots,
       latestDay: latest?.day ?? null,
+      companyType: latest?.companyTypeId
+        ? { id: latest.companyTypeId, name: latest.companyTypeName }
+        : null,
+      roleRequirements,
+      observedRoles,
       employees,
       stockItems,
       events,
@@ -135,10 +175,12 @@ export function createApp(db: CompanyDatabase): express.Express {
 
   app.get("/api/employees/:employeeId/history", (request, response) => {
     const employeeId = request.params.employeeId;
-    const history = db
+    const historyRows = db
       .prepare(`
         SELECT day, name, role, manual_labor AS manualLabor, intelligence,
-          endurance, drug_addiction AS drugAddiction, effectiveness, inactivity
+          endurance, drug_addiction AS drugAddiction, effectiveness,
+          working_stats_effectiveness AS workingStatsEffectiveness, inactivity,
+          raw_json AS rawJson
         FROM employee_snapshots AS employee
         WHERE employee.employee_id = ?
           AND NOT EXISTS (
@@ -148,7 +190,28 @@ export function createApp(db: CompanyDatabase): express.Express {
           )
         ORDER BY day
       `)
-      .all(employeeId);
+      .all(employeeId) as {
+      day: string;
+      name: string;
+      role: string | null;
+      manualLabor: number | null;
+      intelligence: number | null;
+      endurance: number | null;
+      drugAddiction: number | null;
+      effectiveness: number | null;
+      workingStatsEffectiveness: number | null;
+      inactivity: number | null;
+      rawJson: string;
+    }[];
+    const history = historyRows.map(({ rawJson, ...entry }) => {
+      const boosts = parseEffectivenessBoosts(JSON.parse(rawJson));
+      return {
+        ...entry,
+        managerBoost: boosts?.manager ?? null,
+        directorBoost: boosts?.director ?? null,
+        bookBoost: boosts?.book ?? null,
+      };
+    });
     if (!history.length) {
       response.status(404).json({ error: "No daily history found for this employee." });
       return;

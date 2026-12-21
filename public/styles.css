@@ -44,11 +44,14 @@ h1 span { color: #8392a8; }
 .analysis-copy, .analysis-footnote { color: #8290a5; font-size: 10px; line-height: 1.55; min-height: 31px; margin: 7px 0 13px; }
 .analysis-footnote { margin-top: 15px; }
 .compact-chart { height: 145px; }
-.estimate-form { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; align-items: end; margin-top: 15px; }
+.estimate-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; align-items: end; margin-top: 15px; }
+.estimate-form .estimate-role-field { grid-column: 1 / -1; }
 .estimate-form label { display: flex; flex-direction: column; gap: 5px; color: #8998ad; font-size: 9px; }
-.estimate-form input { width: 100%; min-width: 0; padding: 8px 7px; color: #e8edf5; border: 1px solid #29384b; border-radius: 6px; background: #0c1522; font: 10px ui-monospace, monospace; }
+.estimate-form input, .estimate-form select { width: 100%; min-width: 0; padding: 8px 7px; color: #e8edf5; border: 1px solid #29384b; border-radius: 6px; background: #0c1522; font: 10px ui-monospace, monospace; }
 .estimate-form button { grid-column: 1 / -1; padding: 8px; color: #0a1716; border: 0; border-radius: 6px; background: var(--mint); font-weight: 700; cursor: pointer; }
 .estimate-form button:disabled { opacity: .4; cursor: not-allowed; }
+.estimate-requirements, .estimate-requirement-warning { margin: 8px 0; color: #8290a5; font-size: 10px; line-height: 1.5; }
+.estimate-requirement-warning { color: #f0bc72; }
 .estimate-result { color: #ced7e3; font-size: 10px; min-height: 15px; }
 .metric-card { display: flex; flex-direction: column; min-width: 0; min-height: 118px; padding: 17px 17px 14px; }
 .metric-card span { display: block; color: #97a5b8; font-size: 11px; }
@@ -90,6 +93,11 @@ td.mono { color: #aeb9c9; font: 10px ui-monospace, monospace; }
 .employee-flag.inactive { border-color: #68572f; color: #f0d18a; background: #302b1d; }
 .panel-close { padding: 6px 10px; border: 1px solid #29384b; border-radius: 7px; color: #a9b5c6; background: #0e1724; font: inherit; font-size: 10px; cursor: pointer; }
 .panel-close:hover, .panel-close:focus-visible { color: var(--mint); border-color: #315d65; }
+.employee-history-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
+.employee-history-card { min-width: 0; padding: 12px; border: 1px solid #1d2b3e; border-radius: 9px; background: #0e1724; }
+.employee-history-card h3 { margin: 0 0 8px; color: #cbd5e2; font-size: 11px; font-weight: 600; }
+.employee-history-chart-wrap { height: 150px; position: relative; }
+.employee-history-empty { display: grid; height: 100%; margin: 0; place-items: center; color: #77869b; font-size: 10px; }
 .boost-list { max-width: 170px; overflow-wrap: anywhere; color: #91a2b8; font-size: 10px; }
 .empty-cell { text-align: center; color: #79899e; padding: 30px; }
 .events-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

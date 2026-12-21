@@ -14,7 +14,9 @@ const showNotice = (message) => {
 };
 
 let effectivenessModel = null;
-let employeeHistoryChart = null;
+let effectivenessModelsByPosition = {};
+let effectivenessRoleRequirements = [];
+let employeeHistoryCharts = [];
 let employeeHistoryRequestId = 0;
 let incomeHistoryChart = null;
 
@@ -49,7 +51,7 @@ function makeLineChart(id, labels, datasets, extraOptions = {}) {
   });
 }
 
-function renderAnalysis(analysis) {
+function renderAnalysis(analysis, roleRequirements, observedRoles = []) {
   const addictionSales = analysis.addictionSales;
   const correlation = addictionSales.correlation;
   setText("addiction-correlation", correlation === null ? "Not enough data" : `r = ${correlation.toFixed(2)}`);
@@ -81,15 +83,37 @@ function renderAnalysis(analysis) {
     },
   });
 
-  effectivenessModel = analysis.effectiveness;
-  setText(
-    "effectiveness-observations",
-    effectivenessModel.ready ? `${effectivenessModel.observations} observations` : "Model not ready",
+  effectivenessModelsByPosition = analysis.effectivenessByPosition ?? {};
+  const publishedRoles = roleRequirements ?? [];
+  const mergedRoles = new Map(
+    publishedRoles.map((role) => [`${role.companyTypeId}:${role.positionId}`, role]),
   );
-  setText("effectiveness-status", effectivenessModel.ready
-    ? `Historical fit · R² ${effectivenessModel.rSquared === null ? "n/a" : effectivenessModel.rSquared.toFixed(2)}.`
-    : effectivenessModel.reason);
-  document.getElementById("estimate-button").disabled = !effectivenessModel.ready;
+  for (const observed of observedRoles ?? []) {
+    const key = `${observed.companyTypeId}:${observed.positionId}`;
+    if (!mergedRoles.has(key)) {
+      mergedRoles.set(key, {
+        ...observed,
+        requiredManualLabor: null,
+        requiredIntelligence: null,
+        requiredEndurance: null,
+      });
+    }
+  }
+  effectivenessRoleRequirements = [...mergedRoles.values()].sort((a, b) =>
+    a.positionName.localeCompare(b.positionName),
+  );
+  const roleSelect = document.getElementById("estimate-role");
+  const previousPositionId = roleSelect.value;
+  roleSelect.innerHTML = effectivenessRoleRequirements.length
+    ? effectivenessRoleRequirements.map((role) =>
+        `<option value="${role.positionId}">${escapeHtml(role.positionName)}</option>`,
+      ).join("")
+    : '<option value="">Role data unavailable</option>';
+  roleSelect.disabled = effectivenessRoleRequirements.length === 0;
+  if (effectivenessRoleRequirements.some((role) => String(role.positionId) === previousPositionId)) {
+    roleSelect.value = previousPositionId;
+  }
+  updateEffectivenessEstimator();
 
   const advertising = analysis.advertising;
   setText(
@@ -102,6 +126,72 @@ function renderAnalysis(analysis) {
       ? `${advertising.observations} days fitted. Observed spend range: ${advertising.observedRange.map(formatNumber).join(" – ")}.`
       : advertising.reason,
   );
+}
+
+function updateEffectivenessEstimator() {
+  const roleSelect = document.getElementById("estimate-role");
+  const role = effectivenessRoleRequirements.find((item) => String(item.positionId) === roleSelect.value);
+  effectivenessModel = role
+    ? effectivenessModelsByPosition[`${role.companyTypeId}:${role.positionId}`] ?? null
+    : null;
+
+  if (!role) {
+    setText("effectiveness-observations", "Role unavailable");
+    setText("effectiveness-status", "Collect a snapshot to load company roles and ideal (working-stats) effectiveness history.");
+    setText("estimate-requirements", "Published minimum working stats are unavailable.");
+  } else {
+    const hasMinimums = role.requiredManualLabor !== null
+      && role.requiredIntelligence !== null
+      && role.requiredEndurance !== null;
+    setText("estimate-requirements",
+      hasMinimums
+        ? `Minimum working stats — Manual labor: ${formatNumber(role.requiredManualLabor)} · Intelligence: ${formatNumber(role.requiredIntelligence)} · Endurance: ${formatNumber(role.requiredEndurance)}`
+        : "Published minimum working stats are unavailable (requires Torn torn.companies access).",
+    );
+    setText(
+      "effectiveness-observations",
+      effectivenessModel ? `${effectivenessModel.observations} ${role.positionName} observations` : `No ${role.positionName} observations`,
+    );
+    setText(
+      "effectiveness-status",
+      effectivenessModel?.ready
+        ? `Ideal (working-stats) fit · excludes addiction, inactivity, settled-in, merits, wrong gender, and manager/director/book boosts · R² ${effectivenessModel.rSquared === null ? "n/a" : effectivenessModel.rSquared.toFixed(2)}.`
+        : effectivenessModel?.reason ?? `No historical ideal effectiveness data is available for ${role.positionName}.`,
+    );
+  }
+  document.getElementById("estimate-button").disabled = !effectivenessModel?.ready;
+  setText(
+    "estimate-result",
+    effectivenessModel?.ready
+      ? "Enter the employee's M/I/E stats to estimate ideal (working-stats) effectiveness for this role."
+      : "Estimates are unavailable until this role has sufficient varied history.",
+  );
+  updateEstimateRequirementWarning();
+}
+
+function updateEstimateRequirementWarning() {
+  const role = effectivenessRoleRequirements.find(
+    (item) => String(item.positionId) === document.getElementById("estimate-role").value,
+  );
+  const warning = document.getElementById("estimate-requirement-warning");
+  if (
+    !role
+    || role.requiredManualLabor === null
+    || role.requiredIntelligence === null
+    || role.requiredEndurance === null
+  ) {
+    warning.hidden = true;
+    return;
+  }
+  const requirements = [
+    ["manualLabor", role.requiredManualLabor],
+    ["intelligence", role.requiredIntelligence],
+    ["endurance", role.requiredEndurance],
+  ];
+  warning.hidden = !requirements.some(([field, minimum]) => {
+    const value = document.querySelector(`[name="${field}"]`).value;
+    return value.trim() !== "" && Number.isFinite(Number(value)) && Number(value) < minimum;
+  });
 }
 
 function renderIncomeHistory(incomeChart) {
@@ -202,64 +292,84 @@ function renderEmployees(employees) {
 }
 
 function clearEmployeeHistoryChart() {
-  if (employeeHistoryChart) {
-    employeeHistoryChart.destroy();
-    employeeHistoryChart = null;
-  }
+  employeeHistoryCharts.forEach((chart) => chart.destroy());
+  employeeHistoryCharts = [];
 }
 
 function renderEmployeeHistory(history) {
   clearEmployeeHistoryChart();
+  const series = [
+    { key: "manualLabor", label: "Manual labor", color: "#65e2bd" },
+    { key: "intelligence", label: "Intelligence", color: "#8295ff" },
+    { key: "endurance", label: "Endurance", color: "#f0bc72" },
+    { key: "drugAddiction", label: "Addiction", color: "#ed8d9a" },
+    { key: "effectiveness", label: "Effectiveness (total)", color: "#c29cff" },
+    { key: "workingStatsEffectiveness", label: "Ideal effectiveness (working stats)", color: "#5ec8f8" },
+    { key: "inactivity", label: "Inactivity", color: "#f0bc72" },
+    { key: "managerBoost", label: "Manager gain", color: "#65e2bd" },
+    { key: "directorBoost", label: "Director gain", color: "#8295ff" },
+    { key: "bookBoost", label: "Book gain", color: "#c29cff" },
+  ];
   const hasValues = history.some((entry) =>
-    [entry.manualLabor, entry.intelligence, entry.endurance, entry.drugAddiction, entry.effectiveness]
-      .some((value) => value !== null && value !== undefined),
+    series.some(({ key }) => entry[key] !== null && entry[key] !== undefined),
   );
   setText(
     "employee-history-status",
     hasValues
-      ? "Daily values collected at 19:00 UTC. Missing API values are left blank."
+      ? "Each value has its own scale for easier comparison. Daily values are collected at 19:00 UTC; missing API values are left blank."
       : "No daily stats, addiction, or effectiveness values were returned for this employee.",
   );
-  employeeHistoryChart = new Chart(document.getElementById("employee-history-chart"), {
-    type: "line",
-    data: {
-      labels: history.map((entry) => entry.day),
-      datasets: [
-        { label: "Manual labor", data: history.map((entry) => entry.manualLabor), borderColor: "#65e2bd", yAxisID: "stats" },
-        { label: "Intelligence", data: history.map((entry) => entry.intelligence), borderColor: "#8295ff", yAxisID: "stats" },
-        { label: "Endurance", data: history.map((entry) => entry.endurance), borderColor: "#f0bc72", yAxisID: "stats" },
-        { label: "Addiction", data: history.map((entry) => entry.drugAddiction), borderColor: "#ed8d9a", yAxisID: "employee" },
-        { label: "Effectiveness", data: history.map((entry) => entry.effectiveness), borderColor: "#c29cff", yAxisID: "employee" },
-      ].map((dataset) => ({
-        ...dataset,
-        borderWidth: 2,
-        pointRadius: 2,
-        pointHoverRadius: 4,
-        tension: 0.25,
+  const container = document.getElementById("employee-history-charts");
+  container.innerHTML = series.map(({ key, label }) => {
+    const id = `employee-history-${key}`;
+    return `<article class="employee-history-card">
+      <h3>${label}</h3>
+      <div id="${id}-chart-wrap" class="employee-history-chart-wrap">
+        <canvas id="${id}-chart" aria-label="Daily ${label.toLowerCase()} history"></canvas>
+      </div>
+    </article>`;
+  }).join("");
+
+  series.forEach(({ key, label, color }) => {
+    const values = history.map((entry) => entry[key] ?? null);
+    const chartWrap = document.getElementById(`employee-history-${key}-chart-wrap`);
+    if (!values.some((value) => value !== null)) {
+      chartWrap.innerHTML = '<p class="employee-history-empty">No values returned.</p>';
+      return;
+    }
+
+    employeeHistoryCharts.push(makeLineChart(
+      `employee-history-${key}-chart`,
+      history.map((entry) => entry.day),
+      [{
+        label,
+        data: values,
+        borderColor: color,
+        backgroundColor: `${color}22`,
+        fill: true,
         spanGaps: false,
-        fill: false,
-      })),
-    },
-    options: {
-      ...chartBase,
-      scales: {
-        stats: {
-          ...chartBase.scales.y,
-          type: "linear",
-          axis: "y",
-          title: { display: true, text: "M / I / E stats", color: "#8290a5", font: { size: 9 } },
+      }],
+      {
+        plugins: {
+          ...chartBase.plugins,
+          legend: { display: false },
+          tooltip: {
+            ...chartBase.plugins.tooltip,
+            callbacks: { label: (context) => `${label}: ${formatNumber(context.parsed.y)}` },
+          },
         },
-        employee: {
-          ...chartBase.scales.y,
-          type: "linear",
-          axis: "y",
-          position: "right",
-          grid: { drawOnChartArea: false, color: "#202d3f" },
-          title: { display: true, text: "Addiction / effectiveness", color: "#8290a5", font: { size: 9 } },
+        scales: {
+          ...chartBase.scales,
+          y: {
+            ...chartBase.scales.y,
+            ticks: {
+              ...chartBase.scales.y.ticks,
+              callback: (value) => formatNumber(value),
+            },
+          },
         },
-        x: { ...chartBase.scales.x },
       },
-    },
+    ));
   });
 }
 
@@ -349,7 +459,7 @@ async function loadReport() {
       renderEmployees([]);
       renderStockItems([]);
       renderEvents(report.events);
-      renderAnalysis(report.analysis);
+      renderAnalysis(report.analysis, report.roleRequirements, report.observedRoles);
       return;
     }
 
@@ -385,7 +495,7 @@ async function loadReport() {
     renderEmployees(report.employees);
     renderStockItems(report.stockItems);
     renderEvents(report.events);
-    renderAnalysis(report.analysis);
+    renderAnalysis(report.analysis, report.roleRequirements, report.observedRoles);
 
     const failed = report.latestRun?.status === "failed";
     if (failed) showNotice(`Latest collection failed: ${report.latestRun.message}`);
@@ -443,7 +553,17 @@ document.getElementById("estimate-form").addEventListener("submit", (event) => {
     + coefficients.manualLabor * manualLabor
     + coefficients.intelligence * intelligence
     + coefficients.endurance * endurance;
-  setText("estimate-result", `Estimated effectiveness: ${formatNumber(estimate)} (historical fit, not a guarantee)`);
+  const role = effectivenessRoleRequirements.find(
+    (item) => String(item.positionId) === document.getElementById("estimate-role").value,
+  );
+  setText(
+    "estimate-result",
+    `Estimated ideal ${role?.positionName ?? "role"} effectiveness (working stats only): ${formatNumber(estimate)} (historical fit, not a guarantee)`,
+  );
+});
+document.getElementById("estimate-role").addEventListener("change", updateEffectivenessEstimator);
+document.querySelectorAll('#estimate-form input[type="number"]').forEach((input) => {
+  input.addEventListener("input", updateEstimateRequirementWarning);
 });
 
 document.getElementById("employee-rows").addEventListener("click", (event) => {

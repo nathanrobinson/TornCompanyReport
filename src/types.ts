@@ -1,5 +1,6 @@
 export interface EmployeeSnapshot {
   id: string;
+  positionId: number | null;
   name: string;
   role: string | null;
   manualLabor: number | null;
@@ -8,6 +9,7 @@ export interface EmployeeSnapshot {
   drugAddiction: number | null;
   boosts: EmployeeEffectivenessBoosts | null;
   effectiveness: number | null;
+  workingStatsEffectiveness: number | null;
   inactivity: number | null;
   raw: unknown;
 }
@@ -35,6 +37,9 @@ export interface CompanySnapshot {
   day: string;
   companyId: string | null;
   companyName: string | null;
+  companyTypeId: number | null;
+  companyTypeName: string | null;
+  roleRequirements: CompanyRoleRequirement[];
   advertisingBudget: number | null;
   stockPrice: number | null;
   stockAmount: number | null;
@@ -43,4 +48,14 @@ export interface CompanySnapshot {
   employees: EmployeeSnapshot[];
   stockItems: StockItemSnapshot[];
   raw: unknown;
+}
+
+export interface CompanyRoleRequirement {
+  companyTypeId: number;
+  companyTypeName: string;
+  positionId: number;
+  positionName: string;
+  requiredManualLabor: number;
+  requiredIntelligence: number;
+  requiredEndurance: number;
 }

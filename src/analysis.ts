@@ -18,6 +18,8 @@ export interface EffectivenessModel {
   rSquared: number | null;
 }
 
+export type EffectivenessModelsByPosition = Record<string, EffectivenessModel>;
+
 export interface AdvertisingModel {
   observations: number;
   ready: boolean;
@@ -191,18 +193,44 @@ function correlation(rows: { x: number; y: number }[]): number | null {
 
 export function analyzeCompany(db: CompanyDatabase): {
   effectiveness: EffectivenessModel;
+  effectivenessByPosition: EffectivenessModelsByPosition;
   advertising: AdvertisingModel;
   addictionSales: AddictionSalesAnalysis;
 } {
   const effectivenessRows = db
     .prepare(`
-      SELECT manual_labor AS manualLabor, intelligence, endurance, effectiveness
+      SELECT manual_labor AS manualLabor, intelligence, endurance,
+        working_stats_effectiveness AS effectiveness
       FROM employee_snapshots
       WHERE manual_labor IS NOT NULL AND intelligence IS NOT NULL
-        AND endurance IS NOT NULL AND effectiveness IS NOT NULL
+        AND endurance IS NOT NULL AND working_stats_effectiveness IS NOT NULL
         AND LOWER(TRIM(COALESCE(role, ''))) <> 'director'
     `)
     .all() as EffectivenessRow[];
+  const positionRows = db
+    .prepare(`
+      SELECT company.company_type_id AS companyTypeId,
+        employee.position_id AS positionId, employee.manual_labor AS manualLabor,
+        employee.intelligence, employee.endurance,
+        employee.working_stats_effectiveness AS effectiveness
+      FROM employee_snapshots AS employee
+      JOIN company_snapshots AS company ON company.day = employee.day
+      WHERE employee.manual_labor IS NOT NULL AND employee.intelligence IS NOT NULL
+        AND employee.endurance IS NOT NULL AND employee.working_stats_effectiveness IS NOT NULL
+        AND employee.position_id IS NOT NULL AND company.company_type_id IS NOT NULL
+        AND LOWER(TRIM(COALESCE(employee.role, ''))) <> 'director'
+    `)
+    .all() as (EffectivenessRow & { companyTypeId: number; positionId: number })[];
+  const positionGroups = new Map<string, EffectivenessRow[]>();
+  for (const { companyTypeId, positionId, ...row } of positionRows) {
+    const key = `${companyTypeId}:${positionId}`;
+    const group = positionGroups.get(key) ?? [];
+    group.push(row);
+    positionGroups.set(key, group);
+  }
+  const effectivenessByPosition = Object.fromEntries(
+    [...positionGroups].map(([key, rows]) => [key, fitEffectivenessModel(rows)]),
+  );
   const advertisingRows = db
     .prepare(`
       SELECT advertising_budget AS advertisingBudget, total_sales AS totalSales
@@ -225,6 +253,7 @@ export function analyzeCompany(db: CompanyDatabase): {
   );
   return {
     effectiveness: fitEffectivenessModel(effectivenessRows),
+    effectivenessByPosition,
     advertising: fitAdvertisingModel(advertisingRows),
     addictionSales: {
       days: addictionSalesRows.length,

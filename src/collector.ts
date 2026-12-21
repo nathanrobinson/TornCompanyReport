@@ -15,6 +15,14 @@ function hasCompleteEmployeeStats(apiResponses: unknown): boolean {
   }
 
   const payload = responses.employees as Record<string, unknown>;
+  const companyProfile = responses.companyProfile;
+  const companyTypes = responses.tornCompanies;
+  if (
+    typeof companyProfile !== "object" || companyProfile === null ||
+    typeof companyTypes !== "object" || companyTypes === null
+  ) {
+    return false;
+  }
   const data = payload.employees ?? payload.company_employees;
   const employees = Array.isArray(data)
     ? data
@@ -36,6 +44,7 @@ function hasCompleteEmployeeStats(apiResponses: unknown): boolean {
       typeof employeeStats.manual_labor === "number" &&
       typeof employeeStats.intelligence === "number" &&
       typeof employeeStats.endurance === "number" &&
+      typeof employeeEffectiveness.working_stats === "number" &&
       typeof employeeEffectiveness.addiction === "number" &&
       typeof employeeEffectiveness.inactivity === "number" &&
       typeof employeeEffectiveness.total === "number"

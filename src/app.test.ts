@@ -16,6 +16,9 @@ function snapshot(
     day,
     companyId: "42",
     companyName: "Example Co",
+    companyTypeId: 1,
+    companyTypeName: "Retail Store",
+    roleRequirements: [],
     advertisingBudget: null,
     stockPrice: null,
     stockAmount: null,
@@ -23,6 +26,7 @@ function snapshot(
     totalSales: null,
     employees: [{
       id: "123",
+      positionId: 7,
       name: "Example Employee",
       role: "Worker",
       manualLabor,
@@ -31,8 +35,9 @@ function snapshot(
       drugAddiction,
       boosts: null,
       effectiveness: 85,
+      workingStatsEffectiveness: 76,
       inactivity,
-      raw: { effectiveness: { management: 4, director_education: 2, book: 3 } },
+      raw: { effectiveness: { working_stats: 76, management: 4, director_education: 2, book: 3 } },
     }],
     stockItems: [],
     raw: {},
@@ -64,7 +69,11 @@ test("serves an employee's daily history and reports unknown employees", async (
           endurance: 300,
           drugAddiction: 4,
           effectiveness: 85,
+          workingStatsEffectiveness: 76,
           inactivity: 0,
+          managerBoost: 4,
+          directorBoost: 2,
+          bookBoost: 3,
         },
         {
           day: "2026-01-02",
@@ -75,7 +84,11 @@ test("serves an employee's daily history and reports unknown employees", async (
           endurance: 300,
           drugAddiction: 4,
           effectiveness: 85,
+          workingStatsEffectiveness: 76,
           inactivity: 0,
+          managerBoost: 4,
+          directorBoost: 2,
+          bookBoost: 3,
         },
       ],
     });
@@ -117,8 +130,12 @@ test("serves an employee's daily history and reports unknown employees", async (
     const reportResponse = await fetch(`${baseUrl}/api/report`);
     const report = await reportResponse.json() as {
       employees: Record<string, unknown>[];
+      observedRoles: { companyTypeId: number; positionId: number; positionName: string }[];
       events: Record<string, unknown>[];
-      analysis: { effectiveness: { observations: number } };
+      analysis: {
+        effectiveness: { observations: number };
+        effectivenessByPosition: Record<string, { observations: number }>;
+      };
       incomeChart: {
         points: { day: string; income: number; stock: { id: string; amount: number }[] }[];
         latestBackfill: { fetchedAt: string };
@@ -134,6 +151,9 @@ test("serves an employee's daily history and reports unknown employees", async (
     assert.equal(report.employees[1].inactiveWithin7Days, false);
     assert.equal(report.events.some((event) => event.employeeName === "Company Director"), false);
     assert.equal(report.analysis.effectiveness.observations, 7);
+    assert.equal(report.analysis.effectivenessByPosition["1:7"].observations, 7);
+    assert.deepEqual(report.observedRoles, [{ companyTypeId: 1, positionId: 7, positionName: "Worker" }]);
+    assert.equal(report.employees[0].workingStatsEffectiveness, 76);
     assert.deepEqual(report.employees[0].boosts, { manager: 4, director: 2, book: 3 });
     saveCompanyIncomeChart(db, parseCompanyIncomeChart({
       incomechart: {
