@@ -471,6 +471,29 @@ async function loadReport() {
     setText("metric-stock", formatNumber(latest.stockAmount));
     setText("metric-sold", formatNumber(latest.stockSold));
     setText("metric-sales", formatNumber(latest.totalSales));
+    const latestDateMs = Date.parse(`${latest.day}T00:00:00.000Z`);
+    const weeklyWindowStart = new Date(latestDateMs - 6 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const weeklySalesValues = snapshots
+      .filter((snapshot) =>
+        snapshot.day >= weeklyWindowStart
+        && snapshot.day <= latest.day
+        && snapshot.totalSales !== null
+        && snapshot.totalSales !== undefined
+        && Number.isFinite(Number(snapshot.totalSales)),
+      )
+      .map((snapshot) => Number(snapshot.totalSales));
+    const weeklySales = weeklySalesValues.length
+      ? weeklySalesValues.reduce((sum, value) => sum + value, 0)
+      : null;
+    setText("metric-sales-weekly", formatNumber(weeklySales));
+    setText(
+      "metric-sales-note",
+      weeklySalesValues.length === 7
+        ? "7-day running total"
+        : weeklySalesValues.length
+          ? `${weeklySalesValues.length} of 7 days`
+          : "7-day running total",
+    );
 
     const labels = snapshots.map((snapshot) => snapshot.day);
     makeLineChart("sales-chart", labels, [
