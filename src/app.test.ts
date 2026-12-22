@@ -129,6 +129,7 @@ test("serves an employee's daily history and reports unknown employees", async (
 
     const reportResponse = await fetch(`${baseUrl}/api/report`);
     const report = await reportResponse.json() as {
+      snapshots: { day: string; totalAddiction: number | null }[];
       employees: Record<string, unknown>[];
       observedRoles: { companyTypeId: number; positionId: number; positionName: string }[];
       events: Record<string, unknown>[];
@@ -142,6 +143,7 @@ test("serves an employee's daily history and reports unknown employees", async (
       };
     };
     assert.equal(reportResponse.status, 200);
+    assert.equal(report.snapshots.at(-1)?.totalAddiction, -18);
     assert.equal(report.employees.length, 2);
     assert.equal(report.employees.some((employee) => employee.name === "Company Director"), false);
     assert.equal(report.employees[0].drugAddiction, -10);

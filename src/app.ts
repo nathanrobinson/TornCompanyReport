@@ -16,11 +16,18 @@ export function createApp(db: CompanyDatabase): express.Express {
     const firstRecentCompanyDay = companyDay(new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000));
     const snapshots = db
       .prepare(`
-        SELECT day, captured_at AS capturedAt, company_id AS companyId,
-          company_name AS companyName, advertising_budget AS advertisingBudget,
-          stock_price AS stockPrice, stock_amount AS stockAmount,
-          stock_sold AS stockSold, total_sales AS totalSales
-        FROM company_snapshots ORDER BY day
+        SELECT c.day, c.captured_at AS capturedAt, c.company_id AS companyId,
+          c.company_name AS companyName, c.advertising_budget AS advertisingBudget,
+          c.stock_price AS stockPrice, c.stock_amount AS stockAmount,
+          c.stock_sold AS stockSold, c.total_sales AS totalSales,
+          (
+            SELECT SUM(e.drug_addiction)
+            FROM employee_snapshots e
+            WHERE e.day = c.day
+              AND e.drug_addiction IS NOT NULL
+              AND LOWER(TRIM(COALESCE(e.role, ''))) <> 'director'
+          ) AS totalAddiction
+        FROM company_snapshots c ORDER BY c.day
       `)
       .all();
     const latest = db

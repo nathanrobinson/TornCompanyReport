@@ -476,10 +476,12 @@ async function loadReport() {
     makeLineChart("sales-chart", labels, [
       { label: "Total sales", data: snapshots.map((snapshot) => snapshot.totalSales), borderColor: "#65e2bd", backgroundColor: "#65e2bd22", fill: true, yAxisID: "y" },
       { label: "Advertising budget", data: snapshots.map((snapshot) => snapshot.advertisingBudget), borderColor: "#8295ff", backgroundColor: "#8295ff", yAxisID: "y1" },
+      { label: "Total addiction", data: snapshots.map((snapshot) => snapshot.totalAddiction), borderColor: "#ef5350", backgroundColor: "#ef5350", yAxisID: "y2" },
     ], {
       scales: {
         ...chartBase.scales,
         y1: { position: "right", grid: { drawOnChartArea: false }, ticks: { color: "#8290a5", font: { size: 9 } }, border: { display: false } },
+        y2: { position: "right", reverse: true, grid: { drawOnChartArea: false }, ticks: { color: "#ef5350", font: { size: 9 } }, title: { display: true, text: "Total addiction (inverted)", color: "#ef5350", font: { size: 9 } }, border: { display: false } },
       },
     });
     makeLineChart("stock-chart", labels, [
