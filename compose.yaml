@@ -1,0 +1,16 @@
+services:
+  torn-company-report:
+    build: .
+    image: torn-company-report:local
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: ${PORT:-3000}
+      DATABASE_PATH: /app/data/company.sqlite
+    ports:
+      - "127.0.0.1:${PORT:-3000}:${PORT:-3000}"
+    volumes:
+      # Mount the whole directory so SQLite WAL/SHM sidecar files persist cleanly.
+      - ./data:/app/data
